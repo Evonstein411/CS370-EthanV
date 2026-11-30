@@ -25,10 +25,44 @@ SceneModel::SceneModel() {
     perspectiveCamera.set_elevation(0.0f);
 }
 
+SceneModel::~SceneModel() {
+    for (Scene* s : scenes)
+        delete s;
+    scenes.clear();
+    activeScene = nullptr;
+}
+
+Scene* SceneModel::create_scene(const std::string& name) {
+    auto* scene = new Scene();
+    scene->name = name;
+    scenes.push_back(scene);
+    if (!activeScene)
+        activeScene = scene;
+    return scene;
+}
+
+void SceneModel::set_active(Scene* scene) {
+    if (!scene) return;
+    if (std::find(scenes.begin(), scenes.end(), scene) == scenes.end())
+        return;
+    activeScene = scene;
+}
+
+void SceneModel::close_scene(Scene* scene) {
+    if (!scene) return;
+    auto it = std::find(scenes.begin(), scenes.end(), scene);
+    if (it == scenes.end()) return;
+
+    scenes.erase(it);
+    if (activeScene == scene)
+        activeScene = scenes.empty() ? nullptr : scenes.back();
+    delete scene;
+}
+
 
 void SceneModel::create_default_scene() {
-    sceneManager.create_scene("Desert");
-    Scene* scene = sceneManager.get_active();
+    create_scene("Desert");
+    Scene* scene = activeScene;
     if (!scene) return;
 
     const int cubeID = find_mesh("cube");
@@ -54,7 +88,7 @@ void SceneModel::create_default_scene() {
         meshComp->appearance.material = mat;
         meshComp->on_loaded();                 // builds the material index / UBO entry
 
-        node->component = std::move(meshComp);
+        node->add_component(std::move(meshComp));
         scene->add_root(node);
     };
 
@@ -68,49 +102,41 @@ void SceneModel::create_default_scene() {
 }
 
 void SceneModel::clear() {
-    sceneManager.clear_active();
+    if (activeScene)
+        activeScene->clear();
 }
 
 Scene* SceneModel::get_active_scene() {
-    return sceneManager.get_active();
+    return activeScene;
 }
 
-const Scene* SceneModel::get_active_scene() const {
-    return sceneManager.get_active();
-}
 
 SceneNode* SceneModel::get_selected() const {
-    return sceneManager.get_selected();
+    return activeScene ? activeScene->selected: nullptr;
 }
 
 void SceneModel::set_selected(SceneNode* node) {
-    sceneManager.set_selected(node);
+    if (activeScene)
+        activeScene->selected = node;
 }
 
 void SceneModel::clear_selection() {
-    sceneManager.set_selected(nullptr);
+    set_selected(nullptr);
 }
 
 void SceneModel::remove_selected() {
-    remove_node(sceneManager.get_selected());
-
+    remove_node(get_selected());
 }
 
 void SceneModel::remove_node(SceneNode* node) {
     if (!node) return;
     if (Scene* scene = get_active_scene())
         scene->remove_root(node);
-    if (sceneManager.get_selected() == node)
-        sceneManager.set_selected(nullptr);
+    if (get_selected() == node)
+        set_selected(nullptr);
 }
 
-SceneManager& SceneModel::get_scene_manager() {
-    return sceneManager;
-}
 
-const SceneManager& SceneModel::get_scene_manager() const {
-    return sceneManager;
-}
 
 Camera& SceneModel::get_active_camera() {
     return *activeCamera;

@@ -1,7 +1,53 @@
 #include "scenenode.h"
 
 #include <iostream>
+#include <sstream>
 #include <algorithm>
+
+#include "lightcomponent.h"
+#include "meshcomponent.h"
+
+
+static std::unique_ptr<Component> create_component(const std::string& type) {
+    if (type == "Mesh")  return std::make_unique<MeshComponent>();
+    if (type == "Light") return std::make_unique<LightComponent>();
+    // add new types here
+    return nullptr;
+}
+
+void SceneNode::load_from_parsed(
+    const std::vector<std::pair<std::string, std::string>>& nodeFields,
+    const std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>>& componentBlocks)
+{
+    // 1. Create and fill components
+    for (const auto& [type, fields] : componentBlocks) {
+        auto c = create_component(type);
+        if (!c) {
+            fprintf(stderr, "Unknown component type '%s'\n", type.c_str());
+            continue;
+        }
+        for (const auto& [key, value] : fields) {
+            std::istringstream iss(value);
+            std::string dummy;
+            iss >> dummy;
+            c->read_field(key, iss);
+        }
+        add_component(std::move(c));
+    }
+
+    // 2. Node fields
+    for (const auto& [key, value] : nodeFields) {
+        std::istringstream iss(value);
+        std::string dummy;
+        iss >> dummy;
+        read_field(key, iss);
+    }
+
+    // 3. Finalize
+    on_loaded();
+}
+
+
 
 SceneNode::SceneNode(std::string name)
     : name(std::move(name)) {}
@@ -16,9 +62,21 @@ SceneNode::~SceneNode() {
     children.clear();
 }
 
-void SceneNode::set_component(std::unique_ptr<Component> c) {
-    component = std::move(c);
+void SceneNode::add_component(std::unique_ptr<Component> c) {
+    if (c)
+        components.push_back(std::move(c));
 }
+
+void SceneNode::remove_component(Component* c) {
+    if (!c) return;
+    for (auto it = components.begin(); it != components.end(); ++it) {
+        if (it->get() == c) {
+            components.erase(it);
+            return;
+        }
+    }
+}
+
 
 vmath::mat4 SceneNode::get_local_matrix() const {
     const vmath::mat4 T  = translate(position);
@@ -69,9 +127,11 @@ void SceneNode::write(std::ostream& out) const {
     out << "scale "    << scale[0]    << " " << scale[1]    << " " << scale[2]    << "\n";
     out << "enabled "  << (enabled ? 1 : 0) << "\n";
 
-    if (component) {
-        out << "component " << component->get_type_name() << "\n";
-        component->write(out);
+    for (const auto& c : components) {
+        if (!c) continue;
+        out << "COMPONENT " << c->get_type_name() << "\n";
+        c->write(out);
+        out << "END_COMPONENT\n";
     }
 }
 
@@ -82,14 +142,18 @@ bool SceneNode::read_field(const std::string& key, std::istream& iss) {
     if (key == "scale")    { iss >> scale[0] >> scale[1] >> scale[2]; return true; }
     if (key == "enabled")  { int e; iss >> e; enabled = e != 0; return true; }
 
-    // forward unknown fields to the component if we have one
-    if (component && component->read_field(key, iss))
-        return true;
+    // Forward to components until one claims the field
+    for (auto& c : components) {
+        if (c && c->read_field(key, iss))
+            return true;
+    }
 
     return false;
 }
 
 void SceneNode::on_loaded() {
-    if (component)
-        component->on_loaded();
+    for (auto& c : components) {
+        if (c)
+            c->on_loaded();
+    }
 }

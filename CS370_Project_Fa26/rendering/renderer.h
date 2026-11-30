@@ -27,7 +27,7 @@ public:
     EditorUI& get_ui(){return editorUI;}
 
 private:
-    void draw_scene(const SceneModel& model);
+    void draw_scene(SceneModel& model);
     void draw_selection_outline(const SceneModel& model, const Camera& camera, int width, int height);
     void draw_translation_gizmo(const SceneModel& model, const Camera& camera, GizmoAxis gizmoAxis);
     void draw_mesh(const MeshComponent* mesh, const vmath::mat4& modelMatrix, Camera camera);

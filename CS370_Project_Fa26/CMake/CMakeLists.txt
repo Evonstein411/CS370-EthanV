@@ -87,7 +87,6 @@ set(SOURCE_FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/stbimpl.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../scene/scenemodel.cpp
         ../scene/scene.cpp
-        ../scene/scenemanager.cpp
 )
 
 set(COMMON_FILES
@@ -124,7 +123,6 @@ set(COMMON_FILES
         ../nodes/scenenode.h
         ../nodes/meshcomponent.h
         ../nodes/lightcomponent.h
-        ../scene/scenemanager.h
         ../scene/scenemodel.h
 
         # rendering

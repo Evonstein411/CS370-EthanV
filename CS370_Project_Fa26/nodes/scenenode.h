@@ -17,35 +17,47 @@ struct SceneNode {
     bool enabled = true;
     SceneNode* parent = nullptr;
     std::vector<SceneNode*> children;
-    std::unique_ptr<Component> component;
+    std::vector<std::unique_ptr<Component>> components;
 
     explicit SceneNode(std::string name = "");
-
     virtual ~SceneNode();
 
     vmath::mat4 get_local_matrix() const;
-
     vmath::mat4 get_world_matrix() const;
 
     void add_child(SceneNode* child);
     void remove_child(SceneNode* child);
 
     virtual const char* get_type_name() const { return "SceneNode"; }
-
     virtual void on_select() {}
     virtual void update(float dt) {}
 
-    void set_component(std::unique_ptr<Component> c);
+    void add_component(std::unique_ptr<Component> c);
+    void remove_component(Component* c);
 
     template<typename T>
-    T* get_component() {
-        return dynamic_cast<T*>(component.get());
+        T* get_component() {
+        for (auto& c : components) {
+            if (auto* typed = dynamic_cast<T*>(c.get()))
+                return typed;
+        }
+        return nullptr;
     }
 
     template<typename T>
-    const T* get_component() const {
-        return dynamic_cast<T*>(component.get());
+        std::vector<T*> get_components() {
+        std::vector<T*> result;
+        for (auto& c : components) {
+            if (auto* typed = dynamic_cast<T*>(c.get()))
+                result.push_back(typed);
+        }
+        return result;
     }
+
+    void load_from_parsed(
+        const std::vector<std::pair<std::string, std::string>>& nodeFields,
+        const std::vector<std::pair<std::string, std::vector<std::pair<std::string,
+        std::string>>>>& componentBlocks);
 
     virtual void write(std::ostream& out) const;
     virtual bool read_field(const std::string& key, std::istream& iss);

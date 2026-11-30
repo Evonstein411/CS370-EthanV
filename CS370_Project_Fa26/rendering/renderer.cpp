@@ -61,8 +61,8 @@ void Renderer::render(SceneModel& model, int width, int height) {
     glFlush();
 }
 
-void Renderer::draw_scene(const SceneModel& model) {
-    const Scene* scene = model.get_active_scene();
+void Renderer::draw_scene(SceneModel& model) {
+    Scene* scene = model.get_active_scene();
     if (!scene) return;
     const Camera camera = model.get_active_camera();
 

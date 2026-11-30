@@ -5,7 +5,7 @@
 #ifndef CS370_FA26_SCENEMODEL_H
 #define CS370_FA26_SCENEMODEL_H
 
-#include "scenemanager.h"
+#include "scene.h"
 #include "../nodes/scenenode.h"
 #include "../rendering/camera.h"
 #include "rendering/gizmo.h"
@@ -13,13 +13,15 @@
 class SceneModel {
 public:
     SceneModel();
-    ~SceneModel() = default;
+    ~SceneModel();
 
     // Scene lifetime
+    Scene* create_scene(const std::string& name = "Untitled");
     void create_default_scene();
+    void set_active(Scene* scene);
+    void close_scene(Scene* scene);
     void clear();
     Scene* get_active_scene();
-    const Scene* get_active_scene() const;
 
     // Selection
     SceneNode* get_selected() const;
@@ -29,11 +31,6 @@ public:
     void remove_node(SceneNode* node);
     GizmoAxis get_active_gizmo() const { return activeGizmo; }
     void set_active_gizmo(GizmoAxis axis) { activeGizmo = axis; }
-
-    // SceneManager
-    SceneManager& get_scene_manager();
-    const SceneManager& get_scene_manager() const;
-
 
     //Cameras
     Camera& get_active_camera();
@@ -45,7 +42,9 @@ public:
     void toggle_camera_mode();
 
 private:
-    SceneManager sceneManager;
+    std::vector<Scene*> scenes;
+    Scene* activeScene = nullptr;
+
     GizmoAxis activeGizmo = GizmoAxis::NONE;
 
     Camera orthoCamera{CameraMode::ORTHO};

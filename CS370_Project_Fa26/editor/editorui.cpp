@@ -273,7 +273,7 @@ void EditorUI::add_object() {
 
     std::string name = "object" + std::to_string(scene->roots.size() + 1);
     auto* node = new SceneNode(name);
-    node->set_component(std::make_unique<MeshComponent>());
+    node->add_component(std::make_unique<MeshComponent>());
     scene->add_root(node);
     rebuild_scene_graph();
     select_node(node);

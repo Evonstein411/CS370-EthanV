@@ -1,17 +1,18 @@
 DESERTFOX_SCENE 2
 NODE
 name sphere
-position 11.0994 0 0
+position 0 0 0
 rotation 0 0 0
 scale 2 2 2
 enabled 1
-type MeshNode
+COMPONENT Mesh
 mesh sphere
-drawType Material
+drawMode 2
 ambient 0.5 0.5 0.5 1
 diffuse 0.5 0.5 0.5 1
 specular 0.5 0.5 0.5 1
 shininess 25
+END_COMPONENT
 children 0
 END
 NODE
@@ -20,13 +21,14 @@ position 0 -3 0
 rotation 0 0 0
 scale 50 2 50
 enabled 1
-type MeshNode
+COMPONENT Mesh
 mesh cube
-drawType Material
+drawMode 2
 ambient 0.5 0.5 0.5 1
 diffuse 0.5 0.5 0.5 1
 specular 0.5 0.5 0.5 1
 shininess 25
+END_COMPONENT
 children 0
 END
 NODE
@@ -35,13 +37,14 @@ position 25 3 0
 rotation 0 0 0
 scale 1 10 50
 enabled 1
-type MeshNode
+COMPONENT Mesh
 mesh cube
-drawType Material
+drawMode 2
 ambient 0.5 0.5 0.5 1
 diffuse 0.5 0.5 0.5 1
 specular 0.5 0.5 0.5 1
 shininess 25
+END_COMPONENT
 children 0
 END
 NODE
@@ -50,13 +53,14 @@ position -25 3 0
 rotation 0 0 0
 scale 1 10 50
 enabled 1
-type MeshNode
+COMPONENT Mesh
 mesh cube
-drawType Material
+drawMode 2
 ambient 0.5 0.5 0.5 1
 diffuse 0.5 0.5 0.5 1
 specular 0.5 0.5 0.5 1
 shininess 25
+END_COMPONENT
 children 0
 END
 NODE
@@ -65,27 +69,29 @@ position 0 3 25
 rotation 0 0 0
 scale 50 10 1
 enabled 1
-type MeshNode
+COMPONENT Mesh
 mesh cube
-drawType Material
+drawMode 2
 ambient 0.5 0.5 0.5 1
 diffuse 0.5 0.5 0.5 1
 specular 0.5 0.5 0.5 1
 shininess 25
+END_COMPONENT
 children 0
 END
 NODE
-name wall3
+name wall4
 position 0 3 -25
 rotation 0 0 0
 scale 50 10 1
 enabled 1
-type MeshNode
+COMPONENT Mesh
 mesh cube
-drawType Material
+drawMode 2
 ambient 0.5 0.5 0.5 1
 diffuse 0.5 0.5 0.5 1
 specular 0.5 0.5 0.5 1
 shininess 25
+END_COMPONENT
 children 0
 END

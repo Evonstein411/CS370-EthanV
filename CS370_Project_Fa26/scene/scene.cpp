@@ -138,7 +138,7 @@ void Scene::walk(SceneNode* node, const std::function<void(SceneNode*)>& fn) {
 void Scene::write_node(std::ostream& out, const SceneNode* node) {
     if (!node) return;
     out << "NODE\n";
-    node->write(out);                       // node + component data
+    node->write(out);
     out << "children " << node->children.size() << "\n";
     for (SceneNode* c : node->children)
         write_node(out, c);
@@ -147,8 +147,8 @@ void Scene::write_node(std::ostream& out, const SceneNode* node) {
 
 SceneNode* Scene::read_node(std::istream& in) {
     std::string line;
-    std::string componentType;
-    std::vector<std::pair<std::string, std::string>> fields;
+    std::vector<std::pair<std::string, std::string>> nodeFields;
+    std::vector<std::pair<std::string, std::vector<std::pair<std::string, std::string>>>> componentBlocks;
     int childCount = 0;
 
     while (std::getline(in, line)) {
@@ -160,37 +160,49 @@ SceneNode* Scene::read_node(std::istream& in) {
         std::string key;
         iss >> key;
 
-        if (key == "component") {
-            std::getline(iss, componentType);
-            componentType = trim(componentType);
+        if (key == "COMPONENT") {
+            std::string type;
+            std::getline(iss, type);
+            type = trim(type);
+
+            std::vector<std::pair<std::string, std::string>> compFields;
+            while (std::getline(in, line)) {
+                line = trim(line);
+                if (line == "END_COMPONENT") break;
+                if (line.empty()) continue;
+
+                std::istringstream ciss(line);
+                std::string ckey;
+                ciss >> ckey;
+                compFields.emplace_back(ckey, line);
+            }
+            componentBlocks.emplace_back(type, std::move(compFields));
         }
         else if (key == "children") {
             iss >> childCount;
             break;
         }
         else if (key != "NODE") {
-            fields.emplace_back(key, line);
+            nodeFields.emplace_back(key, line);
         }
     }
 
     auto* node = new SceneNode();
+    node->load_from_parsed(nodeFields, componentBlocks);
 
-    // attach component before feeding fields so read_field can forward
-    if (componentType == "Mesh") {
-        node->component = std::make_unique<MeshComponent>();
-    }
-    else if (componentType == "Light") {
-        node->component = std::make_unique<LightComponent>();
-    }
-    else if (!componentType.empty()) {
-        fprintf(stderr, "Unknown component type '%s'\n", componentType.c_str());
-    }
 
-    for (auto& [key, value] : fields) {
-        std::istringstream iss(value);
-        std::string dummy;
-        iss >> dummy;
-        node->read_field(key, iss);
+    // child loading stays exactly as it is today
+    for (int i = 0; i < childCount; ++i) {
+        std::string childLine;
+        while (std::getline(in, childLine)) {
+            childLine = trim(childLine);
+            if (childLine == "NODE") {
+                if (SceneNode* child = read_node(in))
+                    node->add_child(child);
+                break;
+            }
+            if (childLine == "END") break;
+        }
     }
 
     node->on_loaded();
