@@ -62,6 +62,7 @@ struct SceneNode {
     virtual void write(std::ostream& out) const;
     virtual bool read_field(const std::string& key, std::istream& iss);
     virtual void on_loaded();
+    void collect_properties(std::vector<Property>& out) const;
 
 };
 

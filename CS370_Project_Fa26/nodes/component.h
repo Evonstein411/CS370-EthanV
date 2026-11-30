@@ -3,6 +3,7 @@
 
 #include <string>
 #include <iosfwd>
+#include <editor/property.h>
 
 struct Component {
     virtual ~Component() = default;
@@ -12,6 +13,7 @@ struct Component {
     virtual void write(std::ostream& out) const {}
     virtual bool read_field(const std::string& key, std::istream& iss) { return false; }
     virtual void on_loaded() {}
+    virtual void collect_properties(std::vector<Property>& out){}
 };
 
 #endif

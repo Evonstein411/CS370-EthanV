@@ -23,6 +23,8 @@ public:
     void clear_selection();
     void add_object();
     void delete_selected();
+
+    void rebuild_properties(SceneNode* node);
     void rebuild_scene_graph();
 
     void show_save_dialog();
@@ -54,34 +56,12 @@ private:
 
     Section* sceneGraphSection = nullptr;
 
-    // properties
-    StringProperty* nameProperty = nullptr;
-    Dropdown* meshDropdown = nullptr;
-    Dropdown* drawModeDropdown = nullptr;
 
-    Section* materialSection = nullptr;
-    Vec4Property* ambientProperty = nullptr;
-    Vec4Property* diffuseProperty = nullptr;
-    Vec4Property* specularProperty = nullptr;
-    FloatProperty* shininessProperty = nullptr;
-
-    Section* colorSection = nullptr;
-    Vec4Property* colorProperty = nullptr;
-
-    Section* textureSection = nullptr;
-    Dropdown* textureDropdown = nullptr;
-    Button* addTextureButton = nullptr;
-
-    Section* transformSection = nullptr;
-    Vec3Property* posProperty = nullptr;
-    Vec3Property* rotProperty = nullptr;
-    Vec3Property* scaleProperty = nullptr;
 
     FileBrowser* sceneBrowser = nullptr;
     FileBrowser* meshBrowser = nullptr;
     FileBrowser* textureBrowser = nullptr;
 
-    StringProperty* saveNameProperty = nullptr;
     Button* confirmSaveButton = nullptr;
     Button* cancelSaveButton = nullptr;
 

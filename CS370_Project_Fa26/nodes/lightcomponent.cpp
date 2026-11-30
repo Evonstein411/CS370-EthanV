@@ -15,3 +15,7 @@ bool LightComponent::read_field(const std::string& key, std::istream& iss) {
 void LightComponent::on_loaded() {
     // TODO
 }
+
+void LightComponent::collect_properties(std::vector<Property>& out) {
+    // TODO
+}

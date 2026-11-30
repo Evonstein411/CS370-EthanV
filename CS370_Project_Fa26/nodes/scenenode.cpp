@@ -157,3 +157,24 @@ void SceneNode::on_loaded() {
             c->on_loaded();
     }
 }
+
+void SceneNode::collect_properties(std::vector<Property>& out) const {
+    out.push_back({
+        "Position", PropertyType::Vec3,
+        [this](void* p) { *static_cast<vmath::vec3*>(p) = position; },
+        [this](const void* p) { const_cast<SceneNode*>(this)->position = *static_cast<const vmath::vec3*>(p); }
+    });
+    out.push_back({
+        "Rotation", PropertyType::Vec3,
+        [this](void* p) { *static_cast<vmath::vec3*>(p) = rotation; },
+        [this](const void* p) { const_cast<SceneNode*>(this)->rotation = *static_cast<const vmath::vec3*>(p); }
+    });
+    out.push_back({
+        "Scale", PropertyType::Vec3,
+        [this](void* p) { *static_cast<vmath::vec3*>(p) = scale; },
+        [this](const void* p) { const_cast<SceneNode*>(this)->scale = *static_cast<const vmath::vec3*>(p); }
+    });
+
+    for (const auto& c : components)
+        if (c) c->collect_properties(out);
+}

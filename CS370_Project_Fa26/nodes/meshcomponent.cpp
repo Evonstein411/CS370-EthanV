@@ -109,3 +109,109 @@ void MeshComponent::on_loaded() {
     }
     appearance.build(mesh);
 }
+
+void MeshComponent::collect_properties(std::vector<Property>& out) {
+    // Mesh
+    out.push_back({
+        "Mesh",
+        PropertyType::Enum,
+        [this](void* p) {
+            *static_cast<int*>(p) = (mesh == static_cast<GLuint>(-1)) ? 0 : static_cast<int>(mesh);
+        },
+        [this](const void* p) {
+            mesh = static_cast<GLuint>(*static_cast<const int*>(p));
+            on_loaded();
+        },
+        0.0f, 0.0f,
+        meshNames
+    });
+
+    // Draw Mode
+    out.push_back({
+        "Draw Mode",
+        PropertyType::Enum,
+        [this](void* p) {
+            *static_cast<int*>(p) = static_cast<int>(appearance.mode);
+        },
+        [this](const void* p) {
+            appearance.mode = static_cast<DrawMode>(*static_cast<const int*>(p));
+            appearance.build(mesh);
+        },
+        0.0f, 0.0f,
+        {"None", "Solid Color", "Material", "Texture"}
+    });
+
+    // Solid Color
+    out.push_back({
+        "Color",
+        PropertyType::Color,
+        [this](void* p) {
+            *static_cast<vmath::vec4*>(p) = appearance.color;
+        },
+        [this](const void* p) {
+            appearance.color = *static_cast<const vmath::vec4*>(p);
+            if (appearance.mode == DrawMode::SolidColor)
+                appearance.build(mesh);
+        }
+    });
+
+    // Texture name
+    out.push_back({
+        "Texture",
+        PropertyType::String,
+        [this](void* p) {
+            *static_cast<std::string*>(p) = appearance.textureName;
+        },
+        [this](const void* p) {
+            appearance.textureName = *static_cast<const std::string*>(p);
+            if (appearance.mode == DrawMode::Texture)
+                on_loaded();
+        }
+    });
+
+    // Material fields (optional — add if you want them editable now)
+    out.push_back({
+        "Ambient",
+        PropertyType::Color,
+        [this](void* p) { *static_cast<vmath::vec4*>(p) = appearance.material.ambient; },
+        [this](const void* p) {
+            appearance.material.ambient = *static_cast<const vmath::vec4*>(p);
+            if (appearance.mode == DrawMode::Material)
+                appearance.build(mesh);
+        }
+    });
+
+    out.push_back({
+        "Diffuse",
+        PropertyType::Color,
+        [this](void* p) { *static_cast<vmath::vec4*>(p) = appearance.material.diffuse; },
+        [this](const void* p) {
+            appearance.material.diffuse = *static_cast<const vmath::vec4*>(p);
+            if (appearance.mode == DrawMode::Material)
+                appearance.build(mesh);
+        }
+    });
+
+    out.push_back({
+        "Specular",
+        PropertyType::Color,
+        [this](void* p) { *static_cast<vmath::vec4*>(p) = appearance.material.specular; },
+        [this](const void* p) {
+            appearance.material.specular = *static_cast<const vmath::vec4*>(p);
+            if (appearance.mode == DrawMode::Material)
+                appearance.build(mesh);
+        }
+    });
+
+    out.push_back({
+        "Shininess",
+        PropertyType::Float,
+        [this](void* p) { *static_cast<float*>(p) = appearance.material.shininess; },
+        [this](const void* p) {
+            appearance.material.shininess = *static_cast<const float*>(p);
+            if (appearance.mode == DrawMode::Material)
+                appearance.build(mesh);
+        },
+        1.0f, 128.0f
+    });
+}
