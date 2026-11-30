@@ -162,6 +162,7 @@ set(COMMON_FILES
         ../rendering/gizmo.h
         ../kitUI/theme.h
         ../nodes/lightcomponent.cpp
+        ../editor/editorexposed.h
 
 
 )

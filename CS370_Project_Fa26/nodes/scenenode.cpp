@@ -158,7 +158,7 @@ void SceneNode::on_loaded() {
     }
 }
 
-void SceneNode::collect_properties(std::vector<Property>& out) const {
+void SceneNode::collect_properties(std::vector<Property>& out){
     out.push_back({
         "Position", PropertyType::Vec3,
         [this](void* p) { *static_cast<vmath::vec3*>(p) = position; },

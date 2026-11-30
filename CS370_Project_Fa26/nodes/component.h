@@ -5,7 +5,9 @@
 #include <iosfwd>
 #include <editor/property.h>
 
-struct Component {
+#include "editor/editorexposed.h"
+
+struct Component : EditorExposed {
     virtual ~Component() = default;
 
     virtual const char* get_type_name() const = 0;
@@ -13,7 +15,7 @@ struct Component {
     virtual void write(std::ostream& out) const {}
     virtual bool read_field(const std::string& key, std::istream& iss) { return false; }
     virtual void on_loaded() {}
-    virtual void collect_properties(std::vector<Property>& out){}
+    void collect_properties(std::vector<Property>& out) override {}
 };
 
 #endif

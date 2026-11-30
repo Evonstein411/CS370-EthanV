@@ -7,8 +7,9 @@
 #include <iosfwd>   // forward declare streams
 #include "component.h"
 #include "../common/vmath.h"
+#include "editor/editorexposed.h"
 
-struct SceneNode {
+struct SceneNode : EditorExposed {
     std::string name;
     vmath::vec3 position{0.0f, 0.0f, 0.0f};
     vmath::vec3 rotation{0.0f, 0.0f, 0.0f};
@@ -62,7 +63,7 @@ struct SceneNode {
     virtual void write(std::ostream& out) const;
     virtual bool read_field(const std::string& key, std::istream& iss);
     virtual void on_loaded();
-    void collect_properties(std::vector<Property>& out) const;
+    void collect_properties(std::vector<Property>& out) override;
 
 };
 
