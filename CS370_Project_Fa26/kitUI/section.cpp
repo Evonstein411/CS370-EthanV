@@ -46,8 +46,8 @@ void Section::layout(const RenderContext& ctx) {
         return;
     }
 
-    content->x = x;
-    content->y = y + headerH;
+    content->x = 0.0f;
+    content->y = headerH;
     content->layout();
 
     prefW = std::max(content->w, labelW);
@@ -61,7 +61,7 @@ void Section::draw_self(const RenderContext& ctx) {
     layout(ctx);
 
     // header bar
-    vmath::mat4 model = vmath::translate(x, y, 0.0f) * vmath::scale(w, headerH, 1.0f);
+    vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(hovered ? highlightedColor : color, model);
 
     const std::string arrow = collapsed ? ">" : "v";
@@ -72,4 +72,12 @@ void Section::draw_self(const RenderContext& ctx) {
 void Section::on_click(float /*mx*/, float /*my*/) {
     collapsed = !collapsed;
     if (content) content->set_hidden(collapsed);
+}
+
+void Section::clear_content() {
+    if (!content) return;
+    for (auto& cell : content->cells)
+        delete cell.widget;
+    content->cells.clear();
+    content->children.clear();
 }

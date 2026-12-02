@@ -52,6 +52,9 @@ void EditorUI::init() {
     // properties
     propertiesPanel = new Panel(0.0f, 75.0f, 320.0f, 0.0f);
 
+    propertiesSection = new Section(320.0f, 0.0f, "Properties");
+    propertiesPanel->add(propertiesSection, 0, 0);
+
 
     // file browsers
     sceneBrowser = new FileBrowser();
@@ -93,37 +96,30 @@ void EditorUI::init() {
     saveDialog->add(cancelSaveButton, 1, 2);
     saveDialog->hide();
 
+    //rebuild_properties(model.get_selected());
     rebuild_scene_graph();
     update();
 }
 
 void EditorUI::update() {
-    sync_to_fields(model.get_selected());
+    for (auto& row : rows)
+        row.pull();
 }
 
 void EditorUI::apply() {
-    if (auto* node = model.get_selected())
-        sync_from_fields(node);
 }
 
-void EditorUI::sync_to_fields(SceneNode* node) {
-    // TODO
-}
-
-
-void EditorUI::sync_from_fields(SceneNode* node) {
-    if (!node) return;
-    // TODO
-}
 
 void EditorUI::select_node(SceneNode* node) {
     model.set_selected(node);
+    rebuild_properties(node);
     update();
     // highlight scene graph if desired
 }
 
 void EditorUI::clear_selection() {
     model.set_selected(nullptr);
+    rebuild_properties(nullptr);
     update();
 }
 
@@ -204,4 +200,92 @@ void EditorUI::hide_mesh_properties() {
 void EditorUI::on_draw_mode_changed(int /*index*/) {
     // called when drawModeDropdown changes; update section visibility
     update();
+}
+
+
+void EditorUI::rebuild_properties(SceneNode* node) {
+    Panel* content = propertiesSection ? propertiesSection->content : nullptr;
+    if (!content) return;
+    propertiesSection->clear_content();
+    rows.clear();
+
+    if (!node) {
+        content->add(new Label(200.0f, 28.0f, "(no selection)"), 0, 0);
+        return;
+    }
+
+    std::vector<Property> props;
+    node->collect_properties(props);
+
+    rows.reserve(props.size());   // prevent reallocation while we build
+
+    int gridRow = 0;
+    for (auto& p : props) {
+        rows.emplace_back();
+        size_t rowIndex = rows.size() - 1;
+        PropertyRow& row = rows[rowIndex];
+
+        row.prop = std::move(p);
+        row.pull();
+
+        content->add(new Label(100.0f, 28.0f, row.prop.name), 0, gridRow);
+
+        switch (row.prop.type) {
+            case PropertyType::Vec3: {
+                const char* axes[] = { "X", "Y", "Z" };
+                for (int i = 0; i < 3; ++i) {
+                    auto* tf = new TextField<float>(60.0f, 28.0f, axes[i], 12, true);
+                    tf->set_text(std::to_string(row.v3[i]));
+                    tf->onCommit = [this, rowIndex, i](float n) {
+                        rows[rowIndex].v3[i] = n;
+                        rows[rowIndex].push();
+                    };
+                    content->add(tf, 1 + i, gridRow);
+                }
+                break;
+            }
+            case PropertyType::Float: {
+                auto* tf = new TextField<float>(120.0f, 28.0f, "", 16, true);
+                tf->set_text(std::to_string(row.f));
+                tf->onCommit = [this, rowIndex](float n) {
+                    rows[rowIndex].f = n;
+                    rows[rowIndex].push();
+                };
+                content->add(tf, 1, gridRow);
+                break;
+            }
+            case PropertyType::Enum: {
+                auto* dd = new Dropdown(160.0f, 28.0f, "",
+                                        row.prop.enumNames,
+                                        &rows[rowIndex].i);
+                // TODO: once Dropdown has an onChange callback, wire it to push:
+                // dd->onChange = [this, rowIndex](int) { rows[rowIndex].push(); };
+                propertiesPanel->add(dd, 1, gridRow, 2);
+                break;
+            }
+            case PropertyType::Bool: {
+                auto* tf = new TextField<int>(80.0f, 28.0f, "", 1, true);
+                tf->set_text(row.b ? "1" : "0");
+                tf->onCommit = [this, rowIndex](int n) {
+                    rows[rowIndex].b = (n != 0);
+                    rows[rowIndex].push();
+                };
+                content->add(tf, 1, gridRow);
+                break;
+            }
+            case PropertyType::String: {
+                auto* tf = new TextField<std::string>(160.0f, 28.0f, "", 64, false);
+                tf->set_text(row.str);
+                tf->onCommit = [this, rowIndex](const std::string& s) {
+                    rows[rowIndex].str = s;
+                    rows[rowIndex].push();
+                };
+                content->add(tf, 1, gridRow);
+                break;
+            }
+            default:
+                break;
+        }
+        gridRow++;
+    }
 }

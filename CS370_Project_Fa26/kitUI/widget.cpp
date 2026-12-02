@@ -20,14 +20,32 @@ Widget::~Widget() {
     children.clear();
 }
 
+float Widget::abs_x() const {
+    float ax = x;
+    for (Widget* p = parent; p; p = p->parent)
+        ax += p->x;
+    return ax;
+}
+
+float Widget::abs_y() const {
+    float ay = y;
+    for (Widget* p = parent; p; p = p->parent)
+        ay += p->y;
+    return ay;
+}
+
+
 bool Widget::hit(float mx, float my) const {
     if (hidden || is_effectively_hidden()) return false;
-    return mx >= x && mx <= x + w && my >= y && my <= y + h;
+    return mx >= abs_x() && mx <= abs_x() + w &&
+       my >= abs_y() && my <= abs_y() + h;
 }
 
 void Widget::draw_children(const RenderContext& ctx) {
-    for (Widget* c : children)
-        if (c) c->draw(ctx);
+    for (Widget* c : children) {
+        if (!c) continue;
+        c->draw(ctx);
+    }
 }
 
 void Widget::draw(const RenderContext& ctx) {

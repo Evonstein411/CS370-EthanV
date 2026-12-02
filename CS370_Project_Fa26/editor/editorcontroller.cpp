@@ -106,7 +106,7 @@ void EditorController::handle_cursor(double x, double y) {
     viewAxis[1] = view[0][1]*axis[0] + view[1][1]*axis[1] + view[2][1]*axis[2];
     viewAxis[2] = view[0][2]*axis[0] + view[1][2]*axis[1] + view[2][2]*axis[2];
 
-    vmath::vec2 screenDir(viewAxis[0], viewAxis[1]);
+    vmath::vec2 screenDir(viewAxis[0], -viewAxis[1]);
     float len = vmath::length(screenDir);
     if (len < 0.001f) len = 1.0f;
     screenDir = screenDir * (1.0f / len);
@@ -167,10 +167,6 @@ void EditorController::handle_camera_keys(int key, int action) {
 
 void EditorController::handle_selection_click(double x, double y) {
     HitResult hit = view.pick(model, static_cast<float>(x), HUD::instance().get_screen_height()-static_cast<float>(y));
-    printf("pick: node=%p  gizmo=%d  name=%s\n",
-           (void*)hit.node,
-           static_cast<int>(hit.gizmo),
-           hit.node ? hit.node->name.c_str() : "(null)");
 
     if (hit.gizmo != GizmoAxis::NONE) {
         model.set_active_gizmo(hit.gizmo);

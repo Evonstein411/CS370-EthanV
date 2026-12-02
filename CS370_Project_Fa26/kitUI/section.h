@@ -24,6 +24,7 @@ struct Section : Widget {
     void layout(const RenderContext& ctx);
     void draw_self(const RenderContext& ctx) override;
     void on_click(float mx, float my) override;
+    void clear_content();
 };
 
 #endif

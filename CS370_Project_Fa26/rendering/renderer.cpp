@@ -121,6 +121,11 @@ void Renderer::draw_selection_outline(const SceneModel& model, const Camera& cam
     if (!selected) return;
     if (!selected->get_component<MeshComponent>()) return;   // only outline meshes for now
 
+    //store background
+    GLfloat prevClear[4];
+    glGetFloatv(GL_COLOR_CLEAR_VALUE, prevClear);
+
+
     const auto* meshComponent = selected->get_component<MeshComponent>();
     if (!meshComponent || meshComponent->mesh == static_cast<GLuint>(-1)) return;
 
@@ -171,6 +176,7 @@ void Renderer::draw_selection_outline(const SceneModel& model, const Camera& cam
     glDrawArrays(GL_TRIANGLES, 0, fullscreenNumVertices);
 
     glEnable(GL_DEPTH_TEST);
+    glClearColor(prevClear[0], prevClear[1], prevClear[2], prevClear[3]); //restore background
 }
 
 void Renderer::draw_translation_gizmo(const SceneModel& model, const Camera& camera, GizmoAxis activeGizmo) {
@@ -235,7 +241,6 @@ HitResult Renderer::pick(SceneModel &model, float mx, float my) {
         });
     }
 
-    printf("colorProgram: %u\n", colorProgram);
     glUseProgram(colorProgram);
     glUniformMatrix4fv(colorProjMatLoc, 1, GL_FALSE, proj);
     glUniformMatrix4fv(colorCamMatLoc, 1, GL_FALSE, view);
@@ -295,8 +300,9 @@ HitResult Renderer::pick(SceneModel &model, float mx, float my) {
         result.node = pickables[index - 1];
     }
 
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glClearColor(backgroundColor[0], backgroundColor[1], backgroundColor[2], backgroundColor[3]);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
     render(model, HUD::instance().get_screen_width(), HUD::instance().get_screen_height());
     return result;
 }

@@ -8,6 +8,39 @@
 #include "../kitUI/widgets.h"
 #include "property.h"
 
+struct PropertyRow {
+    Property prop;
+
+    bool b = false;
+    float f = 0.0f;
+    vmath::vec3 v3{0.0f};
+    vmath::vec4 v4{1.0f};
+    int i = 0;
+    std::string str;
+
+    void pull() {
+        switch (prop.type) {
+            case PropertyType::Bool:   prop.getter(&b);  break;
+            case PropertyType::Float:  prop.getter(&f);  break;
+            case PropertyType::Vec3:   prop.getter(&v3); break;
+            case PropertyType::Color:  prop.getter(&v4); break;
+            case PropertyType::Enum:   prop.getter(&i);  break;
+            case PropertyType::String: prop.getter(&str); break;
+        }
+    }
+
+    void push() {
+        switch (prop.type) {
+            case PropertyType::Bool:   prop.setter(&b);  break;
+            case PropertyType::Float:  prop.setter(&f);  break;
+            case PropertyType::Vec3:   prop.setter(&v3); break;
+            case PropertyType::Color:  prop.setter(&v4); break;
+            case PropertyType::Enum:   prop.setter(&i);  break;
+            case PropertyType::String: prop.setter(&str); break;
+        }
+    }
+};
+
 
 class EditorUI {
 public:
@@ -44,7 +77,13 @@ private:
     Canvas* root = nullptr;
     Panel* topbar = nullptr;
     Panel* sceneGraphPanel = nullptr;
+
+
     Panel* propertiesPanel = nullptr;
+    Section* propertiesSection = nullptr;
+    std::vector<PropertyRow> rows;
+
+
     Panel* saveDialog = nullptr;
 
     // top bar
@@ -54,10 +93,11 @@ private:
     Button* cameraModeButton = nullptr;
     Button* lightButton = nullptr;
 
+
     Section* sceneGraphSection = nullptr;
 
 
-
+    //file browsers
     FileBrowser* sceneBrowser = nullptr;
     FileBrowser* meshBrowser = nullptr;
     FileBrowser* textureBrowser = nullptr;
@@ -65,8 +105,7 @@ private:
     Button* confirmSaveButton = nullptr;
     Button* cancelSaveButton = nullptr;
 
-    void sync_to_fields(SceneNode* node);
-    void sync_from_fields(SceneNode* node);
+
     void show_mesh_properties(const MeshComponent* mesh);
     void hide_mesh_properties();
     void on_draw_mode_changed(int index);

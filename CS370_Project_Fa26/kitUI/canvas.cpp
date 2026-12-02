@@ -30,6 +30,6 @@ void Canvas::set_bounds(float nx, float ny, float nw, float nh) {
 void Canvas::draw_self(const RenderContext& ctx) {
     if (!drawBackground) return;
 
-    vmath::mat4 model = vmath::translate(x, y, 0.0f) * vmath::scale(w, h, 1.0f);
+    vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(color, model);
 }

@@ -33,6 +33,9 @@ struct Widget {
     explicit Widget(float w, float h);
     virtual ~Widget();
 
+    float abs_x() const;
+    float abs_y() const;
+
     void draw(const RenderContext& ctx);
     virtual void draw_self(const RenderContext& ctx) = 0;
     virtual void draw_children(const RenderContext& ctx);

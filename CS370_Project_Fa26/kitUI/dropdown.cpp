@@ -91,7 +91,7 @@ void Dropdown::draw_self(const RenderContext& ctx) {
     resize(ctx);   // always keep size correct
 
     // background
-    vmath::mat4 model = vmath::translate(x, y, 0.0f) * vmath::scale(w, h, 1.0f);
+    vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(color, model);
     ctx.draw_string(label, x + HUD_PAD_X, y + HUD_PAD_Y, textSize);
 

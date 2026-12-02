@@ -29,7 +29,7 @@ void Button::fit(const RenderContext& ctx) {
 void Button::draw_self(const RenderContext& ctx) {
     fit(ctx);
 
-    vmath::mat4 model = vmath::translate(x, y, 0.0f) * vmath::scale(w, h, 1.0f);
+    vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     vmath::vec4 drawColor = color;
     if (!enabled)
         drawColor = HUD_DISABLED;

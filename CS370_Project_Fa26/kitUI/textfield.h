@@ -4,24 +4,14 @@
 #include "widget.h"
 #include "rendercontext.h"
 #include <string>
+#include <functional>
 #include "../common/GLFWutils.h"
 
-struct TextFieldBase : Widget {
+template<typename T>
+struct TextField : Widget {
     bool focused = false;
     bool editable = true;
 
-    TextFieldBase(float w, float h);
-
-    virtual void set_editable(bool status);
-    void on_click(float mx, float my) override;
-
-    virtual void commit() = 0;
-    virtual const std::string& get_text() const = 0;
-    virtual void set_text(std::string newString) = 0;
-};
-
-template<typename T>
-struct TextField : TextFieldBase {
     vmath::vec4 color = HUD_DROPFIELD;
     vmath::vec4 fieldColor = HUD_FIELD;
     vmath::vec4 textColor = ALT_TEXT_COLOR;
@@ -33,20 +23,22 @@ struct TextField : TextFieldBase {
     float textSize = HUD_FONT;
     float labelW = 0.0f;
     bool isNum = false;
+
     T* value = nullptr;
+    std::function<void(const T&)> onCommit;
 
     TextField(float w, float h, std::string label,
               int maxLen = 16, bool isNum = false, T* value = nullptr);
 
-
+    void set_editable(bool status);
     void refresh();
-    void commit() override;
-    void set_editable(bool status) override;
-    const std::string& get_text() const override;
-    void set_text(std::string newText) override;
+    void commit();
+    const std::string& get_text() const;
+    void set_text(std::string newText);
 
     void resize(const RenderContext& ctx);
     void draw_self(const RenderContext& ctx) override;
+    void on_click(float mx, float my) override;
     void on_char(unsigned int charCode) override;
     void on_key(int key, int action) override;
 
@@ -55,13 +47,13 @@ private:
     void draw_caret(const RenderContext& ctx, float caretX, float caretY) const;
 };
 
-// template implementations
+// ---- implementation ----
+
 template<typename T>
 TextField<T>::TextField(float w, float h, std::string label,
                         int maxLen, bool isNum, T* value)
-    : TextFieldBase(w, h), label(std::move(label)),
+    : Widget(w, h), label(std::move(label)),
       maxLen(maxLen), isNum(isNum), value(value) {}
-
 
 template<typename T>
 void TextField<T>::set_editable(bool status) {
@@ -115,19 +107,16 @@ void TextField<T>::set_text(std::string newText) {
     if (newText.length() > static_cast<size_t>(maxLen))
         newText.resize(maxLen);
     text = std::move(newText);
-    // resize deferred to next draw (needs context)
 }
 
 template<typename T>
 void TextField<T>::draw_self(const RenderContext& ctx) {
     resize(ctx);
 
-    // background
-    vmath::mat4 model = vmath::translate(x, y, 0.0f) * vmath::scale(w, h, 1.0f);
+    vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(color, model);
     ctx.draw_string(label, x + 8.0f, y + 8.0f, textSize);
 
-    // input box
     const float boxX = x + labelW;
     const float boxY = y + 6.0f;
     float boxH = h - 12.0f;
@@ -160,6 +149,11 @@ void TextField<T>::draw_caret(const RenderContext& ctx, float caretX, float care
 }
 
 template<typename T>
+void TextField<T>::on_click(float mx, float my) {
+    focused = hit(mx, my) && editable;
+}
+
+template<typename T>
 void TextField<T>::on_char(unsigned int charCode) {
     if (!editable || !focused) return;
     if (static_cast<int>(text.size()) >= maxLen) return;
@@ -180,10 +174,11 @@ void TextField<T>::on_key(int key, int action) {
     if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
     if (key == GLFW_KEY_BACKSPACE && !text.empty())
         text.pop_back();
+    else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
+        commit();
 }
 
 // specializations
-//FLOAT
 template<>
 inline void TextField<float>::refresh() {
     if (!value) return;
@@ -192,13 +187,14 @@ inline void TextField<float>::refresh() {
 
 template<>
 inline void TextField<float>::commit() {
-    if (!value) return;
     char* end = nullptr;
     float n = strtof(text.c_str(), &end);
-    if (end != text.c_str()) *value = n;
+    if (end == text.c_str()) return;
+
+    if (value) *value = n;
+    if (onCommit) onCommit(n);
 }
 
-//INT
 template<>
 inline void TextField<int>::refresh() {
     if (!value) return;
@@ -207,13 +203,15 @@ inline void TextField<int>::refresh() {
 
 template<>
 inline void TextField<int>::commit() {
-    if (!value) return;
     char* end = nullptr;
     long n = strtol(text.c_str(), &end, 10);
-    if (end != text.c_str()) *value = static_cast<int>(n);
+    if (end == text.c_str()) return;
+
+    int v = static_cast<int>(n);
+    if (value) *value = v;
+    if (onCommit) onCommit(v);
 }
 
-//STRING
 template<>
 inline void TextField<std::string>::refresh() {
     if (!value) return;
@@ -223,13 +221,7 @@ inline void TextField<std::string>::refresh() {
 template<>
 inline void TextField<std::string>::commit() {
     if (value) *value = text;
+    if (onCommit) onCommit(text);
 }
-
-//FALLBACK
-template<typename T>
-inline void TextField<T>::refresh() {}
-
-template<typename T>
-inline void TextField<T>::commit() {}
 
 #endif

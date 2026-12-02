@@ -131,8 +131,8 @@ void GridLayout::apply(Panel& panel) {
             if (k + 1 < c.rowSpan) ch += gapY;
         }
 
-        float px = panel.x + padX + colX[c.row][c.col];
-        float py = panel.y + padY + rowY[c.row];
+        float px = padX + colX[c.row][c.col];
+        float py = padY + rowY[c.row];
 
         if (c.xAlign == Alignment::STRETCH) {
             c.widget->w = cw;
