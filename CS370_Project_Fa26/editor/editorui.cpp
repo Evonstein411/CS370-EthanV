@@ -260,7 +260,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                                         &rows[rowIndex].i);
                 // TODO: once Dropdown has an onChange callback, wire it to push:
                 // dd->onChange = [this, rowIndex](int) { rows[rowIndex].push(); };
-                propertiesPanel->add(dd, 1, gridRow, 2);
+                content->add(dd, 1, gridRow, 2);
                 break;
             }
             case PropertyType::Bool: {

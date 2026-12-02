@@ -23,8 +23,8 @@ Section::~Section() {
 bool Section::hit(float mx, float my) const {
     if (hidden || is_effectively_hidden()) return false;
     // only the header is interactive (top-left origin)
-    return mx >= x && mx <= x + w &&
-           my >= y && my <= y + headerH;
+    return mx >= abs_x() && mx <= abs_x() + w &&
+           my >= abs_y() && my <= abs_y() + headerH;
 }
 
 void Section::add(Widget* w) {
@@ -40,12 +40,14 @@ void Section::layout(const RenderContext& ctx) {
     const float labelW = ctx.text_width(label, HUD_FONT) + HUD_PAD_X * 3.0f + 20.0f;
 
     if (collapsed || !content || content->cells.empty()) {
-        prefW = std::max(labelW, 48.0f);
+        prefW = labelW;
         w = std::max(prefW, assignedW);
         h = headerH;
+        if (content) content->set_hidden(true);
         return;
     }
 
+    content->set_hidden(false);
     content->x = 0.0f;
     content->y = headerH;
     content->layout();
@@ -61,12 +63,12 @@ void Section::draw_self(const RenderContext& ctx) {
     layout(ctx);
 
     // header bar
-    vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
+    vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, headerH, 1.0f);
     ctx.draw_solid_quad(hovered ? highlightedColor : color, model);
 
     const std::string arrow = collapsed ? ">" : "v";
-    ctx.draw_string(arrow, x + HUD_PAD_X, y + HUD_PAD_Y, HUD_FONT);
-    ctx.draw_string(label, x + HUD_PAD_X + 20.0f, y + HUD_PAD_Y, HUD_FONT);
+    ctx.draw_string(arrow, abs_x() + HUD_PAD_X, abs_y() + HUD_PAD_Y, HUD_FONT);
+    ctx.draw_string(label, abs_x() + HUD_PAD_X + 20.0f, abs_y() + HUD_PAD_Y, HUD_FONT);
 }
 
 void Section::on_click(float /*mx*/, float /*my*/) {

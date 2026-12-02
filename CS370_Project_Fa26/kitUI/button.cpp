@@ -37,7 +37,7 @@ void Button::draw_self(const RenderContext& ctx) {
         drawColor = highlightedColor;
 
     ctx.draw_solid_quad(drawColor, model);
-    ctx.draw_string(label, x + HUD_PAD_X, y + HUD_PAD_Y, textSize);
+    ctx.draw_string(label, abs_x() + HUD_PAD_X, abs_y() + HUD_PAD_Y, textSize);
 }
 
 void Button::on_click(float /*mx*/, float /*my*/) {

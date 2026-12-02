@@ -24,5 +24,5 @@ void Label::draw_self(const RenderContext& ctx) {
 
     vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(color, model);
-    ctx.draw_string(label, x + HUD_PAD_X, y + HUD_PAD_Y, textSize);
+    ctx.draw_string(label, abs_x() + HUD_PAD_X, abs_y() + HUD_PAD_Y, textSize);
 }
