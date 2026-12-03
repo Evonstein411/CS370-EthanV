@@ -14,6 +14,7 @@ struct Dropdown : Widget {
     std::vector<std::string> options;
     int* selected = nullptr;
     bool open = false;
+    bool pendingOpen = false;
     bool enabled = true;
     float textSize = HUD_FONT;
     float labelW = 0.0f;
@@ -42,6 +43,7 @@ struct Dropdown : Widget {
     void set_enabled(bool on);
     void set_options(const std::vector<std::string>& newOptions);
     void set_selected(int index);
+    void set_focused(bool f) override;
 
     bool contains(float mx, float my) const;
     void resize(const RenderContext& ctx);

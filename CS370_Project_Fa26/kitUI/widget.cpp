@@ -14,9 +14,9 @@ Widget::~Widget() {
     if (parent)
         parent->remove_child(this);
 
-    // detach children (do not delete them)
+    // detach children and delete
     for (Widget* c : children)
-        if (c) c->parent = nullptr;
+         HUD::instance().destroy_widget(c);
     children.clear();
 }
 
@@ -102,6 +102,7 @@ void Widget::set_parent(Widget* new_parent) {
 }
 
 bool Widget::is_effectively_hidden() const {
+    if (hidden ) return true;
     for (const Widget* p = parent; p; p = p->parent)
         if (p->hidden) return true;
     return false;

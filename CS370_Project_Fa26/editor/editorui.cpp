@@ -138,6 +138,7 @@ void EditorUI::add_object() {
 
 void EditorUI::delete_selected() {
     controller.delete_selected();
+    rebuild_scene_graph();
     update();
 }
 

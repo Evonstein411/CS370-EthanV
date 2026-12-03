@@ -14,7 +14,9 @@ Dropdown::Dropdown(float x, float y, float w, float h, std::string label,
 }
 
 Dropdown::~Dropdown() {
-    delete popup;
+    if (popup)
+        HUD::instance().destroy_widget(popup);
+    popup = nullptr;
 }
 
 void Dropdown::set_enabled(bool on) {
@@ -88,10 +90,13 @@ void Dropdown::build_options(const RenderContext& ctx) {
 
 void Dropdown::draw_self(const RenderContext& ctx) {
     resize(ctx);   // always keep size correct
-
-
     const float ax = abs_x();
     const float ay = abs_y();
+
+    if (pendingOpen && !open) {
+        open_popup(ctx);
+        pendingOpen = false;
+    }
 
     // background
     vmath::mat4 model = vmath::translate(ax, ay, 0.0f) * vmath::scale(w, h, 1.0f);
@@ -134,8 +139,7 @@ void Dropdown::close_popup() {
 void Dropdown::on_click(float /*mx*/, float /*my*/) {
     if (!enabled) return;
     if (!open) {
-        // we don't have a context here; the next draw will finish setup
-        open = true;
+        pendingOpen = true;
     } else {
         close_popup();
     }
@@ -153,6 +157,10 @@ void Dropdown::set_selected(int index) {
     if (open) close_popup();
 }
 
+void Dropdown::set_focused(bool f) {
+    if (!f && open)
+        close_popup();
+}
 //
 // Created by ethan on 11/23/2026.
 //

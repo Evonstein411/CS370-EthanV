@@ -38,13 +38,13 @@ struct PropertyRow {
             case PropertyType::String: prop.getter(&str); break;
         }
 
-        if (tfFloat)  tfFloat->set_text(format_float(f, 3));
-        if (tfX)      tfX->set_text(format_float(v3[0], 3));
-        if (tfY)      tfY->set_text(format_float(v3[1], 3));
-        if (tfZ)      tfZ->set_text(format_float(v3[2], 3));
-        if (tfBool)   tfBool->set_text(b ? "1" : "0");
-        if (tfString) tfString->set_text(str);
-        if (dropdown) dropdown->set_selected(i);
+        if (tfFloat  && !tfFloat->is_focused())  tfFloat->set_text(format_float(f, 3));
+        if (tfX      && !tfX->is_focused())      tfX->set_text(format_float(v3[0], 3));
+        if (tfY      && !tfY->is_focused())      tfY->set_text(format_float(v3[1], 3));
+        if (tfZ      && !tfZ->is_focused())      tfZ->set_text(format_float(v3[2], 3));
+        if (tfBool   && !tfBool->is_focused())   tfBool->set_text(b ? "1" : "0");
+        if (tfString && !tfString->is_focused()) tfString->set_text(str);
+        if (dropdown && !dropdown->is_focused()) dropdown->set_selected(i);
     }
 
     void push() {

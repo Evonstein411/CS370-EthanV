@@ -28,6 +28,7 @@ void HUD::register_widget(Widget* w) {
 
 void HUD::destroy_widget(Widget* w) {
     if (!w) return;
+    widgets.erase(std::remove(widgets.begin(), widgets.end(), w), widgets.end());
     if (handlingEvent) {
         w->pendingDelete = true;
         w->hide();
