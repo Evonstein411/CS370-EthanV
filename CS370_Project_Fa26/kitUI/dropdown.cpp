@@ -90,20 +90,24 @@ void Dropdown::build_options(const RenderContext& ctx) {
 void Dropdown::draw_self(const RenderContext& ctx) {
     resize(ctx);   // always keep size correct
 
+
+    const float ax = abs_x();
+    const float ay = abs_y();
+
     // background
-    vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
+    vmath::mat4 model = vmath::translate(ax, ay, 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(color, model);
-    ctx.draw_string(label, x + HUD_PAD_X, y + HUD_PAD_Y, textSize);
+    ctx.draw_string(label, ax + HUD_PAD_X, ay + HUD_PAD_Y, textSize);
 
     // value box
-    float boxX = x + labelW;
+    float boxX = ax + labelW;
     float boxW = w - labelW - HUD_PAD_X;
-    vmath::mat4 boxModel = vmath::translate(boxX, y + 4.0f, 0.0f) * vmath::scale(boxW, h - 8.0f, 1.0f);
+    vmath::mat4 boxModel = vmath::translate(boxX, ay + 4.0f, 0.0f) * vmath::scale(boxW, h - 8.0f, 1.0f);
     ctx.draw_solid_quad(enabled ? selectedColor : disabledColor, boxModel);
 
     vmath::vec4 textColor = enabled ? ALT_TEXT_COLOR : DISABLED_TEXT_COLOR;
-    ctx.draw_string(currentText(), boxX + 6.0f, y + 6.0f, textSize, textColor);
-    ctx.draw_string(open ? "^" : "v", boxX + boxW - 22.0f, y + 6.0f, textSize, textColor);
+    ctx.draw_string(currentText(), boxX + 6.0f, ay + 6.0f, textSize, textColor);
+    ctx.draw_string(open ? "^" : "v", boxX + boxW - 22.0f, ay + 6.0f, textSize, textColor);
 }
 
 void Dropdown::open_popup(const RenderContext& ctx) {
@@ -114,8 +118,8 @@ void Dropdown::open_popup(const RenderContext& ctx) {
     }
 
     float boxW = w - labelW - HUD_PAD_X;
-    popup->x = x + labelW;
-    popup->y = y + h;
+    popup->x = abs_x() + labelW;
+    popup->y = abs_y() + h;
     popup->w = boxW;
     popup->stretched = true;
     popup->layout();

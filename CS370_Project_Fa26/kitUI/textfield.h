@@ -113,12 +113,15 @@ template<typename T>
 void TextField<T>::draw_self(const RenderContext& ctx) {
     resize(ctx);
 
+    const float ax = abs_x();
+    const float ay = abs_y();
+
     vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(color, model);
-    ctx.draw_string(label, x + 8.0f, y + 8.0f, textSize);
+    ctx.draw_string(label, ax + 8.0f, ay + 8.0f, textSize);
 
-    const float boxX = x + labelW;
-    const float boxY = y + 6.0f;
+    const float boxX = ax + labelW;
+    const float boxY = ay + 6.0f;
     float boxH = h - 12.0f;
     float boxW = w - labelW - HUD_PAD_X;
     if (boxW < HUD_PAD_X) boxW = HUD_PAD_X;
@@ -133,7 +136,7 @@ void TextField<T>::draw_self(const RenderContext& ctx) {
     if (focused) {
         float textW = ctx.text_width(text, textSize);
         float caretX = boxX + 6.0f + textW + 1.0f;
-        float caretY = boxY + 2.0f;
+        float caretY = boxY + 10.0f;
         draw_caret(ctx, caretX, caretY);
     }
 }

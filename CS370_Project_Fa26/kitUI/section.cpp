@@ -22,9 +22,9 @@ Section::~Section() {
 
 bool Section::hit(float mx, float my) const {
     if (hidden || is_effectively_hidden()) return false;
-    // only the header is interactive (top-left origin)
+    // full bounds so content children can be reached
     return mx >= abs_x() && mx <= abs_x() + w &&
-           my >= abs_y() && my <= abs_y() + headerH;
+           my >= abs_y() && my <= abs_y() + h;
 }
 
 void Section::add(Widget* w) {
