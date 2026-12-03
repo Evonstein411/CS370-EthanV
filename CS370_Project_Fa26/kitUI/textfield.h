@@ -102,8 +102,12 @@ bool TextField<T>::valid_number(const std::string& s) {
 
 template<typename T>
 void TextField<T>::resize(const RenderContext& ctx) {
-    labelW = ctx.text_width(label, textSize) + HUD_PAD_X * 2.0f;
-    if (labelW < 36.0f) labelW = 36.0f;
+    if (label.empty()) {
+        labelW = HUD_PAD_X;
+    } else {
+        labelW = ctx.text_width(label, textSize) + HUD_PAD_X * 2.0f;
+        if (labelW < 36.0f) labelW = 36.0f;
+    }
 
     float inner = ctx.text_width(text, textSize) + 12.0f;
     float minInner = ctx.text_width(" ", textSize) + 12.0f;
@@ -191,8 +195,10 @@ void TextField<T>::on_key(int key, int action) {
     if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
     if (key == GLFW_KEY_BACKSPACE && !text.empty())
         text.pop_back();
-    else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
+    else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
         commit();
+        HUD::instance().clear_focus();
+    }
 }
 
 //FLOAT

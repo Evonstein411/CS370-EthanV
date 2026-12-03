@@ -21,6 +21,7 @@ public:
     bool character(unsigned int codepoint);
     bool key(int key, int action);
 
+    void clear_focus();
     void set_screen_size(int w, int h);
     int get_screen_width();
     int get_screen_height();

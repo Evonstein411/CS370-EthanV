@@ -200,5 +200,9 @@ bool HUD::key(int key, int action) {
     return consumed;
 }
 
-
+void HUD::clear_focus() {
+    if (focused)
+        focused->set_focused(false);
+    focused = nullptr;
+}
 

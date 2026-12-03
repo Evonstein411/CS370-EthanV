@@ -43,8 +43,12 @@ bool Dropdown::contains(float mx, float my) const {
 }
 
 void Dropdown::resize(const RenderContext& ctx) {
-    labelW = ctx.text_width(label, textSize) + HUD_PAD_X * 2.0f;
-    if (labelW < 48.0f) labelW = 48.0f;
+    if (label.empty()) {
+        labelW = HUD_PAD_X;
+    } else {
+        labelW = ctx.text_width(label, textSize) + HUD_PAD_X * 2.0f;
+        if (labelW < 48.0f) labelW = 48.0f;
+    }
 
     float maxOpt = 0.0f;
     for (const auto& o : options)
