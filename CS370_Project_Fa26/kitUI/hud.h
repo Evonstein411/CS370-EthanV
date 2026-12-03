@@ -36,6 +36,7 @@ private:
     std::vector<Widget*> widgets;
     std::vector<Widget*> trash;
     Widget* captured = nullptr;
+    Widget* hovered = nullptr;
     Widget* focused = nullptr;
     bool handlingEvent = false;
     int eventDepth = 0;

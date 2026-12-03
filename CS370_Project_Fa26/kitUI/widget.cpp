@@ -10,14 +10,16 @@ Widget::Widget(float w, float h): w(w), h(h){
 }
 
 Widget::~Widget() {
-    // detach from parent
-    if (parent)
-        parent->remove_child(this);
-
-    // detach children and delete
+    if (parent) {
+        Widget* p = parent;
+        parent = nullptr;
+        auto it = std::find(p->children.begin(), p->children.end(), this);
+        if (it != p->children.end())
+            p->children.erase(it);
+    }
     for (Widget* c : children)
-         HUD::instance().destroy_widget(c);
-    children.clear();
+        if (c) c->parent = nullptr;
+    children.clear();   // detach only
 }
 
 float Widget::abs_x() const {

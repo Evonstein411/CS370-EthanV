@@ -146,7 +146,7 @@ void EditorUI::rebuild_scene_graph() {
     if (!sceneGraphPanel) return;
 
     for (auto& cell : sceneGraphPanel->cells)
-        delete cell.widget;
+        HUD::instance().destroy_widget(cell.widget);
     sceneGraphPanel->cells.clear();
     sceneGraphPanel->children.clear();
 

@@ -27,15 +27,24 @@ void HUD::register_widget(Widget* w) {
 }
 
 void HUD::destroy_widget(Widget* w) {
-    if (!w) return;
+    if (!w || w->pendingDelete) return;
+    w->pendingDelete = true;
+    w->hide();
+
+    if (focused == w)  focused = nullptr;
+    if (hovered == w)  hovered = nullptr;
+    if (captured == w) captured = nullptr;
+
+    std::vector<Widget*> kids = w->children;   // snapshot
+    for (Widget* c : kids)
+        destroy_widget(c);
+
     widgets.erase(std::remove(widgets.begin(), widgets.end(), w), widgets.end());
-    if (handlingEvent) {
-        w->pendingDelete = true;
-        w->hide();
+
+    if (handlingEvent)
         trash.push_back(w);
-    } else {
+    else
         delete w;
-    }
 }
 
 void HUD::flush_destroyed() {
@@ -86,14 +95,14 @@ void HUD::end_hud_pass() const {
 
 
 Widget* HUD::find_topmost(Widget* w, float mx, float my) {
-    if (!w || w->is_effectively_hidden() || !w->hit(mx, my))
+    if (!w || w->is_effectively_hidden() || w->pendingDelete)
         return nullptr;
 
     for (auto it = w->children.rbegin(); it != w->children.rend(); ++it) {
         if (Widget* hit = find_topmost(*it, mx, my))
             return hit;
     }
-    return w;
+    return w->hit(mx, my) ? w : nullptr;
 }
 
 Widget* HUD::find_topmost_widget(float mx, float my) {
@@ -126,14 +135,16 @@ void HUD::end_event() {
 
 bool HUD::mouse_button(float mx, float my, int button, int action) {
     begin_event();
-
     bool consumed = false;
+
     if (action == GLFW_PRESS && button == GLFW_MOUSE_BUTTON_LEFT) {
         Widget* hit = find_topmost_widget(mx, my);
-        if (focused && focused != hit) {
+
+        if (focused && focused != hit)
             focused->set_focused(false);
-        }
         focused = hit;
+        if (hit)
+            hit->set_focused(true);
 
         if (hit) {
             hit->on_click(mx, my);
@@ -155,17 +166,18 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
 }
 
 bool HUD::cursor(float mx, float my) {
-    for (Widget* w : widgets)
-        if (w) w->hovered = false;
+    Widget* hit = find_topmost_widget(mx, my);
 
-    if (Widget* hit = find_topmost_widget(mx, my)) {
+    if (hovered && hovered != hit)
+        hovered->hovered = false;
+    hovered = hit;
+    if (hit) {
         hit->hovered = true;
         hit->on_hover(mx, my);
     }
 
     if (captured)
         captured->on_drag(mx, my);
-
     return captured != nullptr;
 }
 

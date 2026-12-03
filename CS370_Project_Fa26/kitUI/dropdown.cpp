@@ -14,8 +14,6 @@ Dropdown::Dropdown(float x, float y, float w, float h, std::string label,
 }
 
 Dropdown::~Dropdown() {
-    if (popup)
-        HUD::instance().destroy_widget(popup);
     popup = nullptr;
 }
 
@@ -90,6 +88,7 @@ void Dropdown::build_options(const RenderContext& ctx) {
 
 void Dropdown::draw_self(const RenderContext& ctx) {
     resize(ctx);   // always keep size correct
+
     const float ax = abs_x();
     const float ay = abs_y();
 
@@ -118,22 +117,23 @@ void Dropdown::open_popup(const RenderContext& ctx) {
     if (!popup) {
         popup = new Panel(0.0f, 0.0f);
         popup->set_priority(1);
+        add_child(popup);
         build_options(ctx);
     }
 
     float boxW = w - labelW - HUD_PAD_X;
-    popup->x = abs_x() + labelW;
-    popup->y = abs_y() + h;
+    popup->x = labelW;
+    popup->y = h;
     popup->w = boxW;
-    popup->stretched = true;
     popup->layout();
     popup->show();
     open = true;
 }
 
 void Dropdown::close_popup() {
-    if (popup) popup->hide();
     open = false;
+    if (popup) popup->hide();
+
 }
 
 void Dropdown::on_click(float /*mx*/, float /*my*/) {
