@@ -41,6 +41,8 @@ struct Widget {
     virtual void draw_children(const RenderContext& ctx);
     virtual void draw_after(const RenderContext& ctx) {}
 
+    virtual void set_focused(bool /*focused*/) {}
+    virtual bool is_focused() const { return false; }
 
     virtual void on_char(unsigned int) {}
     virtual void on_key(int key, int action) {}

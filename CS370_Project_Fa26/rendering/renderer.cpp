@@ -8,11 +8,11 @@
 #include "geometry.h"
 #include "drawobjects.h"
 #include "globals.h"
+#include "hud.h"
 #include "../nodes/meshcomponent.h"
 #include "../nodes/lightcomponent.h"
 
-Renderer::Renderer(SceneModel& model)
-    : editorUI(model) {}
+Renderer::Renderer(SceneModel& model){}
 
 void Renderer::initialize(int width, int height) {
     // Create geometry buffers
@@ -23,9 +23,6 @@ void Renderer::initialize(int width, int height) {
     build_shaders();
     create_outline_fbo(width, height);
 
-    //ui
-    HUD::instance().set_screen_size(width, height);
-    editorUI.init();
 
     //open gl state
     glEnable(GL_CULL_FACE);
@@ -54,9 +51,6 @@ void Renderer::render(SceneModel& model, int width, int height) {
     draw_scene(model);
     draw_selection_outline(model, camera, width, height);
     draw_translation_gizmo(model, camera, model.get_active_gizmo());
-    //ui
-    editorUI.update();// model -> fields
-    HUD::instance().draw(); //draw widgets
 
     glFlush();
 }

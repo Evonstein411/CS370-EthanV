@@ -7,7 +7,8 @@
 
 DesertFox::DesertFox()
     : renderer(sceneModel)
-    , controller(sceneModel, renderer) {}
+    , controller(sceneModel, renderer)
+    , ui(sceneModel, controller){}
 
 
 bool DesertFox::initialize() {
@@ -25,7 +26,8 @@ bool DesertFox::initialize() {
     callbacks.register_all(window, &controller);
     renderer.initialize(width, height);
     sceneModel.create_default_scene();
-
+    HUD::instance().set_screen_size(width, height);
+    ui.init();
     return true;
 }
 
@@ -33,9 +35,9 @@ bool DesertFox::initialize() {
 void DesertFox::run() {
     while (!glfwWindowShouldClose(window)) {
 
-        controller.update();
+        ui.update();
         renderer.render(sceneModel, width, height);
-
+        HUD::instance().draw();
         glfwPollEvents();
         glfwSwapBuffers(window);
     }

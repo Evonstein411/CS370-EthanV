@@ -130,16 +130,16 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
     if (action == GLFW_PRESS && button == GLFW_MOUSE_BUTTON_LEFT) {
         Widget* hit = find_topmost_widget(mx, my);
         if (focused && focused != hit) {
-            if (auto* tf = dynamic_cast<TextFieldBase*>(focused))
-                tf->set_focused(false);
+            focused->set_focused(false);
+        }
+        focused = hit;
 
-            focused = hit;
-            if (hit) {
-                hit->on_click(mx, my);
-                hit->grab();
-                captured = hit;
-                consumed = true;
-            }
+        if (hit) {
+            hit->on_click(mx, my);
+            hit->grab();
+            captured = hit;
+            consumed = true;
+        }
     }
     else if (action == GLFW_RELEASE && button == GLFW_MOUSE_BUTTON_LEFT) {
         if (captured) {

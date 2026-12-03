@@ -4,6 +4,8 @@
 #include "../scene/scenemodel.h"
 #include "../nodes/meshcomponent.h"
 #include <string>
+
+#include "editorcontroller.h"
 #include "../kitUI/hud.h"
 #include "../kitUI/widgets.h"
 #include "property.h"
@@ -18,6 +20,14 @@ struct PropertyRow {
     int i = 0;
     std::string str;
 
+    TextField<float>* tfFloat = nullptr;
+    TextField<float>* tfX = nullptr;
+    TextField<float>* tfY = nullptr;
+    TextField<float>* tfZ = nullptr;
+    TextField<int>*    tfBool = nullptr;
+    TextField<std::string>* tfString = nullptr;
+    Dropdown*          dropdown = nullptr;
+
     void pull() {
         switch (prop.type) {
             case PropertyType::Bool:   prop.getter(&b);  break;
@@ -27,6 +37,14 @@ struct PropertyRow {
             case PropertyType::Enum:   prop.getter(&i);  break;
             case PropertyType::String: prop.getter(&str); break;
         }
+
+        if (tfFloat)  tfFloat->set_text(format_float(f, 3));
+        if (tfX)      tfX->set_text(format_float(v3[0], 3));
+        if (tfY)      tfY->set_text(format_float(v3[1], 3));
+        if (tfZ)      tfZ->set_text(format_float(v3[2], 3));
+        if (tfBool)   tfBool->set_text(b ? "1" : "0");
+        if (tfString) tfString->set_text(str);
+        if (dropdown) dropdown->set_selected(i);
     }
 
     void push() {
@@ -38,13 +56,14 @@ struct PropertyRow {
             case PropertyType::Enum:   prop.setter(&i);  break;
             case PropertyType::String: prop.setter(&str); break;
         }
+
     }
 };
 
 
 class EditorUI {
 public:
-    explicit EditorUI(SceneModel& model);
+    explicit EditorUI(SceneModel& model, EditorController& controller);
     ~EditorUI();
 
     void init();
@@ -69,6 +88,7 @@ public:
 
 private:
     SceneModel& model;
+    EditorController& controller;
     int selectedMesh = -1;
     int selectedType = -1;
     int selectedTexture = -1;
@@ -105,10 +125,9 @@ private:
     Button* confirmSaveButton = nullptr;
     Button* cancelSaveButton = nullptr;
 
+    SceneNode* lastSelected = nullptr;
 
-    void show_mesh_properties(const MeshComponent* mesh);
-    void hide_mesh_properties();
-    void on_draw_mode_changed(int index);
+
 
 
 };

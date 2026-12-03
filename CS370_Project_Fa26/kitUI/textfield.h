@@ -5,7 +5,11 @@
 #include "rendercontext.h"
 #include <string>
 #include <functional>
+#include <sstream>
+#include <iomanip>
 #include "../common/GLFWutils.h"
+
+inline std::string format_float(float v, int precision);
 
 template<typename T>
 struct TextField : Widget {
@@ -42,12 +46,22 @@ struct TextField : Widget {
     void on_char(unsigned int charCode) override;
     void on_key(int key, int action) override;
 
+    void set_focused(bool f) override {
+        focused = f && editable;
+    }
+
+    bool is_focused() const override {
+        return focused;
+    }
+
 private:
     static bool valid_number(const std::string& s);
     void draw_caret(const RenderContext& ctx, float caretX, float caretY) const;
 };
 
 // ---- implementation ----
+
+
 
 template<typename T>
 TextField<T>::TextField(float w, float h, std::string label,
@@ -181,11 +195,11 @@ void TextField<T>::on_key(int key, int action) {
         commit();
 }
 
-// specializations
+//FLOAT
 template<>
 inline void TextField<float>::refresh() {
     if (!value) return;
-    text = std::to_string(*value);
+    text = format_float(*value, 3 );
 }
 
 template<>
@@ -198,6 +212,7 @@ inline void TextField<float>::commit() {
     if (onCommit) onCommit(n);
 }
 
+//INT
 template<>
 inline void TextField<int>::refresh() {
     if (!value) return;
@@ -215,6 +230,8 @@ inline void TextField<int>::commit() {
     if (onCommit) onCommit(v);
 }
 
+
+//STRING
 template<>
 inline void TextField<std::string>::refresh() {
     if (!value) return;
@@ -225,6 +242,30 @@ template<>
 inline void TextField<std::string>::commit() {
     if (value) *value = text;
     if (onCommit) onCommit(text);
+}
+
+
+
+//helper/util functions
+inline std::string format_float(float v, int precision = 4) {
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(precision) << v;
+    std::string s = oss.str();
+
+    auto dot = s.find('.');
+    if (dot != std::string::npos) {
+        // Only look at characters after the decimal
+        auto last = s.find_last_not_of('0');
+        if (last != std::string::npos && last >= dot) {
+            s.erase(last + 1, std::string::npos);
+            if (!s.empty() && s.back() == '.')
+                s.pop_back();
+        }
+    }
+
+    if (s.empty() || s == "-" || s == "-0")
+        return "0";
+    return s;
 }
 
 #endif

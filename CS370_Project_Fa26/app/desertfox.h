@@ -10,6 +10,7 @@
 #include "rendering/renderer.h"
 #include "editor/editorcontroller.h"
 #include "editor/callbacks.h"
+#include "editor/editorui.h"
 
 class DesertFox {
 public:
@@ -26,6 +27,7 @@ private:
     SceneModel sceneModel;
     Renderer renderer;
     EditorController controller;
+    EditorUI ui;
     Callbacks callbacks;
 
     int width = 1640;

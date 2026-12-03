@@ -78,8 +78,7 @@ void Dropdown::build_options(const RenderContext& ctx) {
     for (int i = 0; i < static_cast<int>(options.size()); ++i) {
         auto* b = new Button(boxW, 0.0f, options[i]);
         b->on_press = [this, i]() {
-            if (selected) *selected = i;
-            close_popup();
+            set_selected(i);
         };
         b->prefW = boxW;
         popup->add(b, 0, i, 1, 1, Alignment::STRETCH, Alignment::START);
@@ -142,6 +141,17 @@ void Dropdown::on_click(float /*mx*/, float /*my*/) {
     }
 }
 
+void Dropdown::set_selected(int index) {
+    if (!selected) return;
+    if (index < 0 || index >= static_cast<int>(options.size())) return;
+
+    if (*selected == index) return;   // no-op if unchanged
+
+    *selected = index;
+    if (onChange) onChange(index);
+
+    if (open) close_popup();
+}
 
 //
 // Created by ethan on 11/23/2026.

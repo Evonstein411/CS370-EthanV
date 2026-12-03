@@ -22,6 +22,7 @@ struct Dropdown : Widget {
     vmath::vec4 selectedColor = HUD_FIELD;
     vmath::vec4 disabledColor = HUD_DISABLED;
 
+    std::function<void(int)> onChange;
     Panel* popup = nullptr;
 
     Dropdown(float w, float h, std::string label,
@@ -40,6 +41,7 @@ struct Dropdown : Widget {
 
     void set_enabled(bool on);
     void set_options(const std::vector<std::string>& newOptions);
+    void set_selected(int index);
 
     bool contains(float mx, float my) const;
     void resize(const RenderContext& ctx);

@@ -9,9 +9,11 @@
 #include "../rendering/lights.h"
 #include <cstring>
 
+#include "editorcontroller.h"
 
 
-EditorUI::EditorUI(SceneModel& model) : model(model) {}
+EditorUI::EditorUI(SceneModel& model, EditorController& controller)
+    : model(model), controller(controller) {}
 
 EditorUI::~EditorUI() {
 }
@@ -96,12 +98,18 @@ void EditorUI::init() {
     saveDialog->add(cancelSaveButton, 1, 2);
     saveDialog->hide();
 
-    //rebuild_properties(model.get_selected());
+    rebuild_properties(model.get_selected());
     rebuild_scene_graph();
     update();
 }
 
 void EditorUI::update() {
+    SceneNode* current = model.get_selected();
+    if (current != lastSelected) {
+        lastSelected = current;
+        rebuild_properties(current);
+    }
+
     for (auto& row : rows)
         row.pull();
 }
@@ -111,38 +119,26 @@ void EditorUI::apply() {
 
 
 void EditorUI::select_node(SceneNode* node) {
-    model.set_selected(node);
-    rebuild_properties(node);
+    controller.select_node(node);
     update();
     // highlight scene graph if desired
 }
 
 void EditorUI::clear_selection() {
-    model.set_selected(nullptr);
-    rebuild_properties(nullptr);
+    controller.clear_selection();
+    rebuild_scene_graph();
     update();
 }
 
 void EditorUI::add_object() {
-    Scene* scene = model.get_active_scene();
-    if (!scene) return;
-
-    std::string name = "object" + std::to_string(scene->roots.size() + 1);
-    auto* node = new SceneNode(name);
-    node->add_component(std::make_unique<MeshComponent>());
-    scene->add_root(node);
+    controller.add_object();
     rebuild_scene_graph();
-    select_node(node);
+    update();
 }
 
 void EditorUI::delete_selected() {
-    SceneNode* sel = model.get_selected();
-    if (!sel) return;
-    if (Scene* scene = model.get_active_scene())
-        scene->remove_root(sel);
-    model.clear_selection();
+    controller.delete_selected();
     update();
-    rebuild_scene_graph();
 }
 
 void EditorUI::rebuild_scene_graph() {
@@ -178,7 +174,7 @@ void EditorUI::confirm_save() {
 }
 
 void EditorUI::toggle_camera_mode() {
-    model.toggle_camera_mode();
+    controller.toggle_camera_mode();
     if (cameraModeButton) {
         bool ortho = model.get_active_camera_mode() == CameraMode::ORTHO;
         cameraModeButton->set_label(ortho ? "ORTHO" : "PERSPECTIVE");
@@ -189,18 +185,6 @@ void EditorUI::toggle_lights() {
     lightOn[WhitePointLight] = !lightOn[WhitePointLight];
 }
 
-void EditorUI::show_mesh_properties(const MeshComponent* /*mesh*/) {
-    // optional: extra visibility logic
-}
-
-void EditorUI::hide_mesh_properties() {
-
-}
-
-void EditorUI::on_draw_mode_changed(int /*index*/) {
-    // called when drawModeDropdown changes; update section visibility
-    update();
-}
 
 
 void EditorUI::rebuild_properties(SceneNode* node) {
@@ -233,34 +217,43 @@ void EditorUI::rebuild_properties(SceneNode* node) {
         switch (row.prop.type) {
             case PropertyType::Vec3: {
                 const char* axes[] = { "X", "Y", "Z" };
+                TextField<float>* fields[3] = { nullptr, nullptr, nullptr };
                 for (int i = 0; i < 3; ++i) {
                     auto* tf = new TextField<float>(60.0f, 28.0f, axes[i], 12, true);
-                    tf->set_text(std::to_string(row.v3[i]));
+                    tf->set_text(format_float(row.v3[i], 3));
                     tf->onCommit = [this, rowIndex, i](float n) {
                         rows[rowIndex].v3[i] = n;
                         rows[rowIndex].push();
                     };
                     content->add(tf, 1 + i, gridRow);
+                    fields[i] = tf;
                 }
+                row.tfX = fields[0];
+                row.tfY = fields[1];
+                row.tfZ = fields[2];
                 break;
             }
             case PropertyType::Float: {
                 auto* tf = new TextField<float>(120.0f, 28.0f, "", 16, true);
-                tf->set_text(std::to_string(row.f));
+                tf->set_text(format_float(row.f, 3));
                 tf->onCommit = [this, rowIndex](float n) {
                     rows[rowIndex].f = n;
                     rows[rowIndex].push();
                 };
                 content->add(tf, 1, gridRow);
+                row.tfFloat = tf;
                 break;
             }
             case PropertyType::Enum: {
                 auto* dd = new Dropdown(160.0f, 28.0f, "",
                                         row.prop.enumNames,
                                         &rows[rowIndex].i);
-                // TODO: once Dropdown has an onChange callback, wire it to push:
-                // dd->onChange = [this, rowIndex](int) { rows[rowIndex].push(); };
+                dd->onChange = [this, rowIndex](int newIndex) {
+                    rows[rowIndex].i = newIndex;
+                    rows[rowIndex].push();
+                };
                 content->add(dd, 1, gridRow, 2);
+                row.dropdown = dd;
                 break;
             }
             case PropertyType::Bool: {
@@ -271,6 +264,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                     rows[rowIndex].push();
                 };
                 content->add(tf, 1, gridRow);
+                row.tfBool = tf;
                 break;
             }
             case PropertyType::String: {
@@ -281,6 +275,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                     rows[rowIndex].push();
                 };
                 content->add(tf, 1, gridRow);
+                row.tfString = tf;
                 break;
             }
             default:

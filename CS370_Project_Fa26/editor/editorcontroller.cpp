@@ -10,9 +10,7 @@
 
 EditorController::EditorController(SceneModel& model, Renderer& view) : model(model), view(view) {}
 
-void EditorController::update() {
-    //nothing right now
-}
+
 
 void EditorController::handle_key(int key, int action, int mods) {
     if (HUD::instance().key(key, action)) return;
@@ -151,6 +149,18 @@ void EditorController::clear_selection() {
 void EditorController::delete_selected() {
     model.remove_selected();   // existing UI/scene function for now
     model.clear_selection();
+}
+
+
+void EditorController::add_object() {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return;
+
+    std::string name = "object" + std::to_string(scene->roots.size() + 1);
+    auto* node = new SceneNode(name);
+    node->add_component(std::make_unique<MeshComponent>());
+    scene->add_root(node);
+    select_node(node);
 }
 
 void EditorController::toggle_camera_mode() {

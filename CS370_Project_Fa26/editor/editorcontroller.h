@@ -26,7 +26,6 @@ public:
     void delete_selected();
     void toggle_camera_mode();
     void add_object();
-    void update();
 
 private:
     SceneModel& model;

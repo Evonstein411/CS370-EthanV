@@ -8,7 +8,6 @@
 #include "../scene/scenemodel.h"
 #include "../common/GLFWutils.h"
 #include "../nodes/meshcomponent.h"
-#include "editor/editorui.h"
 
 
 struct HitResult {
@@ -24,7 +23,6 @@ public:
     void resize(int width, int height);
     void render(SceneModel& model, int width, int height);
     HitResult pick(SceneModel &model, float mx, float my);
-    EditorUI& get_ui(){return editorUI;}
 
 private:
     void draw_scene(SceneModel& model);
@@ -39,7 +37,6 @@ private:
 
     GLuint outlineFBO = 0;
     GLuint outlineMaskTex = 0;
-    EditorUI editorUI;
 };
 
 
