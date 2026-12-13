@@ -285,3 +285,27 @@ foreach(TARGET ${TARGET_LIST})
     )
     configure_target(${TARGET})
 endforeach()
+
+#-------------------------------------------------------------
+# Headless scene graph tests (off by default)
+#   cmake -DDESERTFOX_BUILD_TESTS=ON ...  then build DesertFoxSceneTests
+#-------------------------------------------------------------
+option(DESERTFOX_BUILD_TESTS "Build the headless scene graph tests" OFF)
+if(DESERTFOX_BUILD_TESTS)
+    add_executable(DesertFoxSceneTests
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/scenetests.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../scene/scene.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/scenenode.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/transformmath.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/meshcomponent.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/appearance.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lightcomponent.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/stbimpl.cpp
+            ${CMAKE_SOURCE_DIR}/common/textureutils.cpp
+            ${CMAKE_SOURCE_DIR}/common/objloader.cpp
+            ${CMAKE_SOURCE_DIR}/common/shaderutils.cpp
+            ${CMAKE_SOURCE_DIR}/common/GLFWutils.cpp
+            ${CMAKE_SOURCE_DIR}/common/tangentspace.cpp
+    )
+    configure_target(DesertFoxSceneTests)
+endif()
