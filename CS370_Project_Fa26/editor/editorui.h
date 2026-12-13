@@ -12,6 +12,7 @@
 #include "../kitUI/widgets.h"
 #include "property.h"
 #include "contentdrawer.h"
+#include "materialeditor.h"
 
 struct PropertyRow {
     Property prop;
@@ -108,6 +109,7 @@ private:
     Panel* propertiesPanel = nullptr;
     Section* propertiesSection = nullptr;
     std::vector<PropertyRow> rows;
+    MaterialEditor materialEditor;
 
 
     Panel* saveDialog = nullptr;

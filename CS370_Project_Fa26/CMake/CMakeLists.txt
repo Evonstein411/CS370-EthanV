@@ -181,6 +181,8 @@ set(COMMON_FILES
         ../kitUI/tile.h
         ../editor/contentdrawer.cpp
         ../editor/contentdrawer.h
+        ../editor/materialeditor.cpp
+        ../editor/materialeditor.h
         ../editor/editorexposed.h
 
 

@@ -2,6 +2,8 @@
 #define CS370_FA26_CONTENTDRAWER_H
 
 #include <string>
+#include <functional>
+#include <unordered_map>
 #include <vector>
 #include "../scene/scenemodel.h"
 #include "editorcontroller.h"
@@ -21,6 +23,9 @@ public:
     void navigate(const std::string& folder);   // "" = assets root
     void refresh();                   // rescan the assets folder and rebuild
     void set_collapsed(bool newCollapsed);
+    // View-side activation for a type (e.g. Material opens the Material Editor) instead of the
+    // controller's activate_asset. Registered by EditorUI.
+    void set_view_action(AssetType type, std::function<void(const AssetEntry&)> action);
     bool is_collapsed() const { return collapsed; }
     float get_height() const;
 
@@ -52,6 +57,7 @@ private:
     static constexpr float TILE_H = 112.0f;
     static constexpr float TILE_GAP = 8.0f;
 
+    std::unordered_map<int, std::function<void(const AssetEntry&)>> viewActions;
     void rebuild();
     void rebuild_header();
     void rebuild_body();

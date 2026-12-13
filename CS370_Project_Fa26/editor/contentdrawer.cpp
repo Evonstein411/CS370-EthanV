@@ -194,7 +194,15 @@ void ContentDrawer::activate(const std::string& relativePath) {
         return;
     }
     selectedPath = relativePath;
+    if (const auto it = viewActions.find(static_cast<int>(e->type)); it != viewActions.end() && it->second) {
+        it->second(*e);
+        return;
+    }
     controller.activate_asset(*e);
+}
+
+void ContentDrawer::set_view_action(AssetType type, std::function<void(const AssetEntry&)> action) {
+    viewActions[static_cast<int>(type)] = std::move(action);
 }
 
 void ContentDrawer::run_primary_action() {

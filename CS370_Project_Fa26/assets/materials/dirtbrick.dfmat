@@ -1,0 +1,12 @@
+DESERTFOX_MATERIAL 2
+name dirtbrick
+mode Texture
+unlit 0
+color 1 1 1 1
+ambient 0.4 0.4 0.4 1
+diffuse 0.9 0.9 0.9 1
+specular 0.6 0.6 0.6 1
+shininess 32
+layer mix 1 repeat textures/dirt.png
+layer multiply 0.6 mirrored textures/brick.jpeg
+normalmap repeat textures/golfnormal.png

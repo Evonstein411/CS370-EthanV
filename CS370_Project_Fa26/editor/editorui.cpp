@@ -13,7 +13,7 @@
 
 
 EditorUI::EditorUI(SceneModel& model, EditorController& controller)
-    : model(model), controller(controller), drawer(model, controller) {}
+    : model(model), controller(controller), materialEditor(model, controller), drawer(model, controller) {}
 
 EditorUI::~EditorUI() {
 }
@@ -65,6 +65,7 @@ void EditorUI::init() {
 
     propertiesSection = new Section(320.0f, 0.0f, "Properties");
     propertiesPanel->add(propertiesSection, 0, 0);
+    materialEditor.init(propertiesPanel, 1);
 
 
     // file browsers
@@ -109,9 +110,12 @@ void EditorUI::init() {
 
     // content drawer along the bottom; meshes dropped on the viewport become top-level nodes
     drawer.init();
-    HUD::instance().on_drop_outside = [this](Widget* source, float, float) {
+    drawer.set_view_action(AssetType::Material, [this](const AssetEntry& asset) {
+        if (auto material = controller.get_material(asset.path)) materialEditor.open(material);
+    });
+    HUD::instance().on_drop_outside = [this](Widget* source, float x, float y) {
         const AssetEntry* asset = drawer.asset_for_widget(source);
-        return asset && controller.drop_asset_on_node(*asset, nullptr);
+        return asset && controller.drop_asset_at_screen(*asset, x, y);
     };
 
     rebuild_properties(model.get_selected());
@@ -127,6 +131,7 @@ void EditorUI::update() {
     refresh_scene_graph_rows();
 
     drawer.update();
+    materialEditor.update();
 
     // keep the scene graph pinned to the right edge as it grows
     if (sceneGraphSection)
@@ -363,6 +368,19 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                 row.tfFloat = tf;
                 break;
             }
+            case PropertyType::Color: {
+                const char* labels[] = {"R", "G", "B", "A"};
+                for (int c = 0; c < 4; ++c) {
+                    auto* tf = new TextField<float>(55.0f, 28.0f, labels[c], 8, true);
+                    tf->set_text(format_float(row.v4[c], 2));
+                    tf->onCommit = [this, rowIndex, c](float n) {
+                        rows[rowIndex].v4[c] = n;
+                        rows[rowIndex].push();
+                    };
+                    content->add(tf, 1 + c, gridRow);
+                }
+                break;
+            }
             case PropertyType::Enum: {
                 auto* dd = new Dropdown(160.0f, 28.0f, "",
                                         row.prop.enumNames,
@@ -376,14 +394,13 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                 break;
             }
             case PropertyType::Bool: {
-                auto* tf = new TextField<int>(80.0f, 28.0f, "", 1, true);
-                tf->set_text(row.b ? "1" : "0");
-                tf->onCommit = [this, rowIndex](int n) {
-                    rows[rowIndex].b = (n != 0);
+                auto* b = new Button(60.0f, 28.0f, row.b ? "[x]" : "[ ]");
+                b->on_press = [this, rowIndex] {
+                    rows[rowIndex].b = !rows[rowIndex].b;
                     rows[rowIndex].push();
+                    rebuild_properties(model.get_selected());
                 };
-                content->add(tf, 1, gridRow);
-                row.tfBool = tf;
+                content->add(b, 1, gridRow);
                 break;
             }
             case PropertyType::String: {
@@ -401,5 +418,13 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                 break;
         }
         gridRow++;
+    }
+
+    if (auto* mesh = node->get_component<MeshComponent>(); mesh && mesh->material) {
+        auto* edit = new Button(160.0f, 28.0f, "Edit Material");
+        edit->on_press = [this, node] {
+            if (auto* m = node->get_component<MeshComponent>(); m && m->material) materialEditor.open(m->material);
+        };
+        content->add(edit, 1, gridRow, 2);
     }
 }

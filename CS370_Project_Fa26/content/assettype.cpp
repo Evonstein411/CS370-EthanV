@@ -9,7 +9,7 @@ const std::vector<AssetTypeInfo>& asset_type_table() {
         { AssetType::Scene,    "Scene",    {".df"},                    "SCN", vmath::vec4(0.30f, 0.55f, 0.75f, 1.0f), "Open" },
         { AssetType::Mesh,     "Mesh",     {".obj"},                   "OBJ", vmath::vec4(0.45f, 0.65f, 0.35f, 1.0f), "Add" },
         { AssetType::Texture,  "Texture",  {".png", ".jpg", ".jpeg"},  "TEX", vmath::vec4(0.75f, 0.40f, 0.55f, 1.0f), "Assign" },
-        { AssetType::Material, "Material", {".dfmat"},                 "MAT", vmath::vec4(0.85f, 0.60f, 0.20f, 1.0f), "Assign" },
+        { AssetType::Material, "Material", {".dfmat"},                 "MAT", vmath::vec4(0.85f, 0.60f, 0.20f, 1.0f), "Edit" },
         { AssetType::Unknown,  "File",     {},                         "?",   vmath::vec4(0.40f, 0.40f, 0.40f, 1.0f), "" },
     };
     return TABLE;
