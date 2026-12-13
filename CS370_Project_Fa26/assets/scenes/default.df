@@ -72,3 +72,39 @@ NODE
   material materials/default.dfmat
   END_COMPONENT
 END
+NODE
+  name point light
+  position 3 1 3
+  rotation 0 0 0
+  scale 1 1 1
+  enabled 1
+  COMPONENT Light
+  kind Point
+  color 1 1 1 1
+  intensity 1
+  ambient 0
+  specular 1
+  enabled 1
+  castShadows 0
+  spotCutoff 30
+  spotExponent 8
+  END_COMPONENT
+END
+NODE
+  name fill light
+  position 0 10 0
+  rotation -68.2 15.56 0
+  scale 1 1 1
+  enabled 1
+  COMPONENT Light
+  kind Directional
+  color 1 1 1 1
+  intensity 0.25
+  ambient 0.15
+  specular 0.4
+  enabled 1
+  castShadows 0
+  spotCutoff 30
+  spotExponent 8
+  END_COMPONENT
+END

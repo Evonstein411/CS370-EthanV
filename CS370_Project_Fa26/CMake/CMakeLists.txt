@@ -129,7 +129,9 @@ set(COMMON_FILES
         ../rendering/renderer.h
         ../rendering/camera.h
         ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/geometry.h
-        ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/lights.h
+        ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/lightlimits.h
+        ../rendering/lightpacking.h
+        ../rendering/lightpacking.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/materials.h
         ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/textures.h
         ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/drawobjects.h
@@ -318,6 +320,7 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../content/materialasset.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../content/materiallibrary.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lightcomponent.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/lightpacking.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/stbimpl.cpp
             ${CMAKE_SOURCE_DIR}/common/textureutils.cpp
             ${CMAKE_SOURCE_DIR}/common/objloader.cpp

@@ -6,8 +6,11 @@
 //    The perturbed normal is rotated into world space with the TBN basis and then lit with the
 //    same Phong model, which is equivalent to moving the light and view into tangent space.
 //  - Unlit = 1 skips lighting (flat texture look); Tint multiplies the final colour.
+// MAX_LIGHTS, MAX_SHADOW_LIGHTS and MAX_MATERIALS are #defines injected by MaterialRenderer
+// from rendering/lightlimits.h and rendering/materials.h (single source of truth).
 struct LightProperties {
-    int type;
+    int type;           // 1 directional, 2 point, 3 spot
+    int shadowIndex;    // -1 or index into shadowMaps / LightSpace
     vec4 ambient;
     vec4 diffuse;
     vec4 specular;
@@ -24,20 +27,35 @@ struct MaterialProperties {
     float shininess;
 };
 
-const int MaxLights = 8;
 layout (std140) uniform LightBuffer {
-    LightProperties Lights[MaxLights];
+    LightProperties Lights[MAX_LIGHTS];
 };
 
-// one slot per material asset; keep in sync with MAX_MATERIAL_SLOTS in rendering/materials.h
-const int MaxMaterials = 64;
+// one slot per material asset
 layout (std140) uniform MaterialBuffer {
-    MaterialProperties Materials[MaxMaterials];
+    MaterialProperties Materials[MAX_MATERIALS];
 };
 
 uniform int Material;
-uniform int NumLights;
-uniform int LightOn[MaxLights];
+uniform int NumLights;     // lights packed from enabled LightComponents this frame
+
+// shadow maps of directional/spot lights with castShadows (depth from the light's view)
+uniform sampler2D shadowMaps[MAX_SHADOW_LIGHTS];
+uniform mat4 LightSpace[MAX_SHADOW_LIGHTS];
+
+float shadow_factor(int s, vec3 P, vec3 N, vec3 L)
+{
+    vec4 lp = LightSpace[s] * vec4(P, 1.0);
+    vec3 c = lp.xyz / lp.w * 0.5 + 0.5;
+    if (c.z > 1.0 || c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0) return 1.0;
+    float bias = max(0.004 * (1.0 - dot(N, L)), 0.0015);
+    vec2 texel = 1.0 / vec2(textureSize(shadowMaps[s], 0));
+    float lit = 0.0;
+    for (int x = -1; x <= 1; ++x)
+        for (int y = -1; y <= 1; ++y)
+            lit += (c.z - bias > texture(shadowMaps[s], c.xy + vec2(x, y) * texel).r) ? 0.0 : 1.0;
+    return lit / 9.0;
+}
 
 const int MaxLayers = 4;
 uniform sampler2D layerMap0;
@@ -67,7 +85,6 @@ vec3 phong(vec3 N, vec3 V, vec3 P, vec3 baseColor)
     vec3 rgb = vec3(0.0);
     MaterialProperties m = Materials[Material];
     for (int i = 0; i < NumLights; i++) {
-        if (LightOn[i] == 0) continue;
         if (Lights[i].type != 0)
             rgb += vec3(Lights[i].ambient * m.ambient) * baseColor;
 
@@ -86,6 +103,8 @@ vec3 phong(vec3 N, vec3 V, vec3 P, vec3 baseColor)
             continue;
         }
 
+        if (Lights[i].shadowIndex >= 0)
+            attenuation *= shadow_factor(Lights[i].shadowIndex, P, N, L);
         float diff = max(0.0, dot(N, L)) * attenuation;
         rgb += diff * vec3(Lights[i].diffuse * m.diffuse) * baseColor;
         if (diff > 0.0) {

@@ -6,7 +6,6 @@
 #include "../rendering/textures.h"
 #include "../rendering/geometry.h"
 #include "../rendering/materials.h"
-#include "../rendering/lights.h"
 #include <cstring>
 
 #include "editorcontroller.h"
@@ -26,9 +25,10 @@ void EditorUI::init() {
     // top bar
     topbar = new Panel(1640.0f, 64.0f);
 
-    lightButton = new Button(200.0f, 40.0f, "TOGGLE LIGHTS");
-    lightButton->on_press = [this] { toggle_lights(); };
-    topbar->add(lightButton, 0, 0);
+    // lights are scene nodes now: toggle them with each light's Enabled checkbox in Properties
+    addLightButton = new Button(140.0f, 40.0f, "Add Light");
+    addLightButton->on_press = [this] { controller.add_light(LightKind::Point); };
+    topbar->add(addLightButton, 0, 0);
 
     addObjectButton = new Button(140.0f, 40.0f, "Add Object");
     addObjectButton->on_press = [this] { add_object(); };
@@ -46,9 +46,13 @@ void EditorUI::init() {
     saveSceneButton->on_press = [this] { show_save_dialog(); };
     topbar->add(saveSceneButton, 4, 0);
 
+    saveAsButton = new Button(120.0f, 40.0f, "Save As");
+    saveAsButton->on_press = [this] { controller.save_scene_as(); };
+    topbar->add(saveAsButton, 5, 0);
+
     cameraModeButton = new Button(160.0f, 40.0f, "ORTHO");
     cameraModeButton->on_press = [this] { toggle_camera_mode(); };
-    topbar->add(cameraModeButton, 5, 0);
+    topbar->add(cameraModeButton, 6, 0);
 
     // scene graph
     sceneGraphSection = new Section(HUD::instance().get_screen_width()-220.0f, 75.0f, 220.0f, 0.0f, "Scene Graph");
@@ -285,8 +289,10 @@ bool EditorUI::handle_scene_graph_drop(Widget* source, SceneNode* newParent) {
     return true;
 }
 
+// Minimal save: writes the active scene back to its own file (or scenes/<name>.df the first
+// time). "Save As" writes a copy to scenes/ under an automatic unique name.
 void EditorUI::show_save_dialog() {
-
+    controller.save_current_scene();
 }
 
 void EditorUI::hide_save_dialog() {
@@ -305,9 +311,6 @@ void EditorUI::toggle_camera_mode() {
     }
 }
 
-void EditorUI::toggle_lights() {
-    lightOn[WhitePointLight] = !lightOn[WhitePointLight];
-}
 
 
 
@@ -329,11 +332,17 @@ void EditorUI::rebuild_properties(SceneNode* node) {
 
     int gridRow = 0;
     for (auto& p : props) {
+        if (!p.is_visible()) continue;
         rows.emplace_back();
         size_t rowIndex = rows.size() - 1;
         PropertyRow& row = rows[rowIndex];
 
         row.prop = std::move(p);
+        {
+            // every edit goes through the controller (one place to hook undo/dirty state later)
+            auto setter = row.prop.setter;
+            row.prop.setter = [this, setter](const void* value) { controller.apply_property(setter, value); };
+        }
         row.pull();
 
         content->add(new Label(100.0f, 28.0f, row.prop.name), 0, gridRow);
@@ -388,6 +397,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                 dd->onChange = [this, rowIndex](int newIndex) {
                     rows[rowIndex].i = newIndex;
                     rows[rowIndex].push();
+                    rebuild_properties(model.get_selected());   // e.g. light type changes the visible fields
                 };
                 content->add(dd, 1, gridRow, 2);
                 row.dropdown = dd;

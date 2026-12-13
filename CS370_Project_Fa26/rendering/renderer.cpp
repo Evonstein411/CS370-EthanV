@@ -13,16 +13,33 @@
 #include "hud.h"
 #include "../nodes/meshcomponent.h"
 #include "../nodes/lightcomponent.h"
+#include "../../common/shaderutils.h"
+#include <cstdio>
 
 Renderer::Renderer(SceneModel& model){}
 
 void Renderer::initialize(int width, int height) {
     // Create geometry buffers
     build_geometry();
-    build_lights();
     build_textures();
     build_shaders();
     materialRenderer.initialize();
+
+    // light UBO sized for the cap; filled from LightComponents each frame
+    glGenBuffers(1, &lightBuffer);
+    glBindBuffer(GL_UNIFORM_BUFFER, lightBuffer);
+    glBufferData(GL_UNIFORM_BUFFER, MAX_LIGHTS * sizeof(LightUniform), nullptr, GL_DYNAMIC_DRAW);
+
+    // depth-only pass from the light (common/shaders/shadow.*)
+    ShaderInfo shadowShaders[] = { {GL_VERTEX_SHADER, "../../common/shaders/shadow.vert"},
+                                   {GL_FRAGMENT_SHADER, "../../common/shaders/shadow.frag"}, {GL_NONE, nullptr} };
+    shadowProgram = LoadShaders(shadowShaders);
+    shadowProjLoc = glGetUniformLocation(shadowProgram, "light_proj_matrix");
+    shadowCamLoc = glGetUniformLocation(shadowProgram, "light_cam_matrix");
+    shadowModelLoc = glGetUniformLocation(shadowProgram, "model_matrix");
+    shadowPosLoc = glGetAttribLocation(shadowProgram, "vPosition");
+
+    lightGizmoMaterial.data.mode = MaterialMode::SolidColor;
     create_outline_fbo(width, height);
 
 
@@ -46,8 +63,10 @@ void Renderer::render(SceneModel& model, int width, int height) {
     Camera& camera = model.get_active_camera();
     camera.update_matrices(width, height);
 
-    //objects/scene
+    //lights + shadow maps, then objects/scene
+    update_lights(model, width, height);
     draw_scene(model);
+    draw_light_gizmos(model, camera);
     draw_selection_outline(model, camera, width, height);
     draw_translation_gizmo(model, camera, model.get_active_gizmo());
 
@@ -351,4 +370,92 @@ vmath::vec4 Renderer::index_to_color(int i) {
 
 int Renderer::color_to_index(unsigned char r, unsigned char g, unsigned char b) {
     return r | (g << 8) | (b << 16);
+}
+// ---------------------------------------------------------------------------
+// Lights: pack enabled LightComponents into the UBO and render one depth map per shadow caster.
+// Lights with shadows off (and point lights) never get a shadow pass.
+
+void Renderer::update_lights(SceneModel& model, int width, int height) {
+    Scene* scene = model.get_active_scene();
+    PackedLights packed = scene ? pack_lights(*scene) : PackedLights{};
+    if (packed.overCap() && !warnedLightCap) {
+        fprintf(stderr, "Renderer: %d lights enabled, only the first %d are used (MAX_LIGHTS)\n",
+                packed.enabledCount, MAX_LIGHTS);
+        warnedLightCap = true;
+    }
+    glBindBuffer(GL_UNIFORM_BUFFER, lightBuffer);
+    if (!packed.lights.empty())
+        glBufferSubData(GL_UNIFORM_BUFFER, 0, packed.lights.size() * sizeof(LightUniform), packed.lights.data());
+
+    std::vector<vmath::mat4> lightSpace;
+    std::vector<GLuint> textures;
+    for (size_t i = 0; i < packed.shadows.size(); ++i) {
+        draw_shadow_pass(*scene, packed.shadows[i], static_cast<int>(i));
+        lightSpace.push_back(packed.shadows[i].lightSpace);
+        textures.push_back(shadowTextures[i]);
+    }
+    if (!packed.shadows.empty()) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glViewport(0, 0, width, height);
+        glCullFace(GL_BACK);
+    }
+    materialRenderer.set_frame_lights(lightBuffer, static_cast<int>(packed.lights.size()), lightSpace, textures);
+}
+
+void Renderer::draw_shadow_pass(Scene& scene, const ShadowCaster& caster, int slot) {
+    while (static_cast<int>(shadowFBOs.size()) <= slot) {
+        GLuint tex = 0, fbo = 0;
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, 0,
+                     GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, tex, 0);
+        glDrawBuffer(GL_NONE);
+        glReadBuffer(GL_NONE);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            fprintf(stderr, "Shadow map framebuffer %d incomplete\n", slot);
+        shadowFBOs.push_back(fbo);
+        shadowTextures.push_back(tex);
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowFBOs[static_cast<size_t>(slot)]);
+    glViewport(0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    glClear(GL_DEPTH_BUFFER_BIT);
+    glCullFace(GL_FRONT);   // reduces acne on lit faces
+    glUseProgram(shadowProgram);
+    glUniformMatrix4fv(shadowProjLoc, 1, GL_FALSE, caster.lightProj);
+    glUniformMatrix4fv(shadowCamLoc, 1, GL_FALSE, caster.lightView);
+    scene.for_each_enabled([&](SceneNode* node) {
+        const auto* mesh = node ? node->get_component<MeshComponent>() : nullptr;
+        if (!mesh || mesh->mesh == NO_MESH || mesh->mesh >= VAOs.size()) return;
+        const vmath::mat4 model = node->get_world_matrix();
+        glUniformMatrix4fv(shadowModelLoc, 1, GL_FALSE, model);
+        glBindVertexArray(VAOs[mesh->mesh]);
+        glBindBuffer(GL_ARRAY_BUFFER, ObjBuffers[mesh->mesh][PosBuffer]);
+        glVertexAttribPointer(static_cast<GLuint>(shadowPosLoc), posCoords, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glEnableVertexAttribArray(static_cast<GLuint>(shadowPosLoc));
+        glDrawArrays(GL_TRIANGLES, 0, numVertices[mesh->mesh]);
+    });
+}
+
+void Renderer::draw_light_gizmos(SceneModel& model, const Camera& camera) {
+    Scene* scene = model.get_active_scene();
+    static const int iconMesh = find_mesh("octahedron");
+    if (!scene || iconMesh < 0) return;
+    scene->for_each_enabled([&](SceneNode* node) {
+        const auto* light = node ? node->get_component<LightComponent>() : nullptr;
+        if (!light) return;
+        const vmath::vec4 c = light->color;
+        lightGizmoMaterial.data.color = light->enabled ? vmath::vec4(c[0], c[1], c[2], 1.0f)
+                                                      : vmath::vec4(0.25f, 0.25f, 0.25f, 1.0f);
+        const vmath::vec3 p = node->get_world_position();
+        const vmath::mat4 icon = vmath::translate(p) * vmath::scale(0.35f, 0.35f, 0.35f);
+        materialRenderer.draw(static_cast<GLuint>(iconMesh), lightGizmoMaterial, icon, camera);
+    });
 }

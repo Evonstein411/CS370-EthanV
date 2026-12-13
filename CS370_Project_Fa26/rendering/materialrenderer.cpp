@@ -3,7 +3,10 @@
 #include <cstdio>
 #include "materialshaders.h"
 #include "materials.h"
-#include "lights.h"
+#include "lightpacking.h"
+#include "lightlimits.h"
+#include <fstream>
+#include <sstream>
 #include "geometry.h"
 #include "textures.h"
 #include "../../common/shaderutils.h"
@@ -11,9 +14,8 @@
 void MaterialRenderer::initialize() {
     programs.clear();
     for (const auto& info : material_shader_table()) {
-        ShaderInfo files[] = { {GL_VERTEX_SHADER, info.vertexShader}, {GL_FRAGMENT_SHADER, info.fragmentShader}, {GL_NONE, nullptr} };
         ProgramInfo p;
-        p.program = LoadShaders(files);
+        p.program = build_program(info.vertexShader, info.fragmentShader);
         const GLuint id = p.program;
         p.vPos = glGetAttribLocation(id, "vPosition");
         p.vNorm = glGetAttribLocation(id, "vNormal");
@@ -27,7 +29,8 @@ void MaterialRenderer::initialize() {
         p.eye = glGetUniformLocation(id, "EyePosition");
         p.material = glGetUniformLocation(id, "Material");
         p.numLights = glGetUniformLocation(id, "NumLights");
-        p.lightOn = glGetUniformLocation(id, "LightOn");
+        p.shadowMaps = glGetUniformLocation(id, "shadowMaps");
+        p.lightSpace = glGetUniformLocation(id, "LightSpace");
         p.tint = glGetUniformLocation(id, "Tint");
         p.numLayers = glGetUniformLocation(id, "NumLayers");
         p.layerBlend = glGetUniformLocation(id, "LayerBlend");
@@ -45,6 +48,11 @@ void MaterialRenderer::initialize() {
         for (int i = 0; i < MAX_TEXTURE_LAYERS; ++i)
             if (p.layerMap[i] >= 0) glUniform1i(p.layerMap[i], i);
         if (p.normalMap >= 0) glUniform1i(p.normalMap, MAX_TEXTURE_LAYERS);
+        if (p.shadowMaps >= 0) {
+            GLint units[MAX_SHADOW_LIGHTS];
+            for (int i = 0; i < MAX_SHADOW_LIGHTS; ++i) units[i] = SHADOW_TEXTURE_UNIT + i;
+            glUniform1iv(p.shadowMaps, MAX_SHADOW_LIGHTS, units);
+        }
         if (p.lightsBlock != GL_INVALID_INDEX) glUniformBlockBinding(id, p.lightsBlock, 0);
         if (p.materialsBlock != GL_INVALID_INDEX) glUniformBlockBinding(id, p.materialsBlock, 1);
         programs.push_back(p);
@@ -136,10 +144,17 @@ void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::
     if (p.eye >= 0) glUniform3fv(p.eye, 1, camera.get_eye());
     if (p.tint >= 0) glUniform4fv(p.tint, 1, d.color);
 
-    if (p.lightsBlock != GL_INVALID_INDEX)
-        glBindBufferRange(GL_UNIFORM_BUFFER, 0, LightBuffers[LightBuffer], 0, lights.size() * sizeof(LightProperties));
-    if (p.numLights >= 0) glUniform1i(p.numLights, static_cast<GLint>(lights.size()));
-    if (p.lightOn >= 0) glUniform1iv(p.lightOn, NumLights, lightOn);
+    if (p.lightsBlock != GL_INVALID_INDEX && frameLightBuffer)
+        glBindBufferRange(GL_UNIFORM_BUFFER, 0, frameLightBuffer, 0, MAX_LIGHTS * sizeof(LightUniform));
+    if (p.numLights >= 0) glUniform1i(p.numLights, frameLightBuffer ? frameLightCount : 0);
+    if (p.lightSpace >= 0 && !frameLightSpace.empty())
+        glUniformMatrix4fv(p.lightSpace, static_cast<GLsizei>(frameLightSpace.size()), GL_FALSE, frameLightSpace[0]);
+    if (p.shadowMaps >= 0) {
+        for (size_t i = 0; i < frameShadowTextures.size(); ++i) {
+            glActiveTexture(GL_TEXTURE0 + SHADOW_TEXTURE_UNIT + static_cast<GLenum>(i));
+            glBindTexture(GL_TEXTURE_2D, frameShadowTextures[i]);
+        }
+    }
     if (p.materialsBlock != GL_INVALID_INDEX) {
         const int slot = slot_for(material);
         glBindBufferRange(GL_UNIFORM_BUFFER, 1, materialBuffer, 0, MAX_MATERIAL_SLOTS * sizeof(MaterialUniform));
@@ -188,4 +203,62 @@ void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::
     // leave unit 0 sampler-free for the HUD and other passes
     for (int i = 0; i <= MAX_TEXTURE_LAYERS; ++i) glBindSampler(i, 0);
     glActiveTexture(GL_TEXTURE0);
+}
+
+void MaterialRenderer::set_frame_lights(GLuint lightBuffer, int count, const std::vector<vmath::mat4>& lightSpace,
+                                        const std::vector<GLuint>& shadowTextures) {
+    frameLightBuffer = lightBuffer;
+    frameLightCount = count;
+    frameLightSpace = lightSpace;
+    frameShadowTextures = shadowTextures;
+}
+
+namespace {
+    std::string read_text(const char* path) {
+        std::ifstream in(path);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        return ss.str();
+    }
+
+    GLuint compile(GLenum type, const char* path, const std::string& defines) {
+        std::string src = read_text(path);
+        if (src.empty()) { fprintf(stderr, "Shader not found: %s\n", path); return 0; }
+        // keep "#version" first and put the shared limits right after it
+        const size_t eol = src.find('\n');
+        src.insert(eol == std::string::npos ? src.size() : eol + 1, defines);
+        const GLuint shader = glCreateShader(type);
+        const char* text = src.c_str();
+        glShaderSource(shader, 1, &text, nullptr);
+        glCompileShader(shader);
+        GLint ok = 0;
+        glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+        if (!ok) {
+            char log[2048];
+            glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+            fprintf(stderr, "%s failed to compile:\n%s\n", path, log);
+        }
+        return shader;
+    }
+}
+
+// Like LoadShaders, but injects MAX_LIGHTS / MAX_SHADOW_LIGHTS / MAX_MATERIALS from C++.
+GLuint MaterialRenderer::build_program(const char* vertexPath, const char* fragmentPath) {
+    const std::string defines = shader_defines() + "#define MAX_MATERIALS " + std::to_string(MAX_MATERIAL_SLOTS) + "\n";
+    const GLuint vs = compile(GL_VERTEX_SHADER, vertexPath, defines);
+    const GLuint fs = compile(GL_FRAGMENT_SHADER, fragmentPath, defines);
+    const GLuint program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glLinkProgram(program);
+    GLint ok = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char log[2048];
+        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
+        fprintf(stderr, "Program %s + %s failed to link:\n%s\n", vertexPath, fragmentPath, log);
+    }
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    return program;
 }

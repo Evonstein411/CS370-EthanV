@@ -8,6 +8,7 @@
 #include "../scene/scenemodel.h"
 #include "rendering/renderer.h"
 #include <functional>
+#include "../nodes/lightcomponent.h"
 #include <memory>
 #include "../content/materiallibrary.h"
 
@@ -29,6 +30,10 @@ public:
     void delete_selected();
     void toggle_camera_mode();
     void add_object();
+    SceneNode* add_light(LightKind kind);                       // new light node above the origin, selected
+    void apply_property(const std::function<void(const void*)>& setter, const void* value);
+    bool save_current_scene();                                  // back to its file, or scenes/<name>.df
+    std::string save_scene_as();                                // copy under scenes/ with an automatic name
     void delete_node(SceneNode* node);
     bool reparent_node(SceneNode* node, SceneNode* newParent);   // nullptr = top level
     void set_node_enabled(SceneNode* node, bool enabled);

@@ -3,6 +3,7 @@
 // Build: configure with -DDESERTFOX_BUILD_TESTS=ON, then build the DesertFoxSceneTests target.
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -12,6 +13,8 @@
 #include "../scene/scene.h"
 #include "../nodes/scenenode.h"
 #include "../nodes/meshcomponent.h"
+#include "../nodes/lightcomponent.h"
+#include "../rendering/lightpacking.h"
 #include "../content/materiallibrary.h"
 #include "../content/assetpaths.h"
 
@@ -185,6 +188,104 @@ int main() {
 
         library.set_root(ASSETS_ROOT);
         fs::remove_all(root);
+    }
+
+
+    // lights: save/load, packing into the UBO layout, cap, shadows, property visibility
+    {
+        auto add_light = [](Scene& scene, SceneNode* parent, const std::string& name, LightKind kind) {
+            auto n = std::make_unique<SceneNode>(name);
+            auto l = std::make_unique<LightComponent>();
+            l->kind = kind;
+            n->add_component(std::move(l));
+            return scene.add_node(std::move(n), parent);
+        };
+
+        Scene scene;
+        SceneNode* spot = add_light(scene, nullptr, "spot", LightKind::Spot);
+        spot->position = vmath::vec3(1, 2, 3);
+        auto* sl = spot->get_component<LightComponent>();
+        sl->color = vmath::vec4(1.0f, 0.5f, 0.25f, 1.0f);
+        sl->intensity = 2.0f; sl->ambient = 0.1f; sl->specular = 0.5f;
+        sl->castShadows = true; sl->spotCutoff = 22.5f; sl->spotExponent = 12.0f; sl->enabled = false;
+
+        std::stringstream file;
+        scene.write_to(file);
+        Scene loaded;
+        check(loaded.read_from(file), "scene with a light reloads");
+        const SceneNode* ln = loaded.find_by_name("spot");
+        const auto* ll = ln ? ln->get_component<LightComponent>() : nullptr;
+        check(ll && ll->kind == LightKind::Spot && ll->color[1] == 0.5f && ll->intensity == 2.0f &&
+              near(ll->ambient, 0.1f) && ll->specular == 0.5f && ll->castShadows && !ll->enabled &&
+              ll->spotCutoff == 22.5f && ll->spotExponent == 12.0f, "every LightComponent field round trips");
+
+        // packing: disabled component, hierarchy-disabled node, enabled ones
+        Scene lit;
+        SceneNode* a = add_light(lit, nullptr, "a", LightKind::Point);
+        a->position = vmath::vec3(3, 1, 3);
+        SceneNode* off = add_light(lit, nullptr, "off", LightKind::Point);
+        off->get_component<LightComponent>()->enabled = false;
+        SceneNode* group = lit.add_node(std::make_unique<SceneNode>("group"), nullptr);
+        add_light(lit, group, "hidden", LightKind::Point);
+        group->enabled = false;
+        SceneNode* dir = add_light(lit, nullptr, "dir", LightKind::Directional);
+        dir->rotation = vmath::vec3(-68.2f, 15.56f, 0.0f);
+        dir->get_component<LightComponent>()->castShadows = true;
+        SceneNode* pt = add_light(lit, nullptr, "pointshadow", LightKind::Point);
+        pt->get_component<LightComponent>()->castShadows = true;   // point shadows not supported yet
+
+        PackedLights packed = pack_lights(lit);
+        check(packed.lights.size() == 3 && packed.enabledCount == 3, "disabled and hierarchy-disabled lights are skipped");
+        if (packed.lights.size() < 3) { std::printf("packed %zu lights (enabled %d)\n", packed.lights.size(), packed.enabledCount); return 1; }
+        check(packed.lights[0].type == 2 && near(packed.lights[0].position[0], 3.0f) && near(packed.lights[0].position[1], 1.0f),
+              "point light uses the node's world position");
+        const LightUniform& d = packed.lights[1];
+        check(d.type == 1 && near(d.direction[0], -0.268f, 0.01f) && near(d.direction[1], -0.894f, 0.01f) &&
+              near(d.direction[2], -0.358f, 0.01f), "directional uses the node's forward axis (default fill direction)");
+        check(packed.shadows.size() == 1 && d.shadowIndex == 0 && packed.lights[2].shadowIndex == -1,
+              "shadow slot only for the directional caster, none for the point light");
+        check(offsetof(LightUniform, ambient) == 16 && offsetof(LightUniform, spotCutoff) == 96 && sizeof(LightUniform) == 112,
+              "LightUniform matches the std140 offsets");
+
+        // hierarchy: child light follows its parent
+        Scene nested;
+        SceneNode* parent = nested.add_node(std::make_unique<SceneNode>("parent"), nullptr);
+        parent->position = vmath::vec3(10, 0, 0);
+        SceneNode* child = add_light(nested, parent, "child", LightKind::Point);
+        child->position = vmath::vec3(0, 2, 0);
+        PackedLights np = pack_lights(nested);
+        check(np.lights.size() == 1 && near(np.lights[0].position[0], 10.0f) && near(np.lights[0].position[1], 2.0f),
+              "child light packs its world position");
+
+        // over the cap: first MAX_LIGHTS used, count reported; shadows capped too
+        Scene many;
+        for (int i = 0; i < MAX_LIGHTS + 5; ++i) {
+            SceneNode* n = add_light(many, nullptr, "l" + std::to_string(i), LightKind::Spot);
+            n->get_component<LightComponent>()->castShadows = true;
+        }
+        PackedLights mp = pack_lights(many);
+        check(static_cast<int>(mp.lights.size()) == MAX_LIGHTS && mp.enabledCount == MAX_LIGHTS + 5 && mp.overCap(),
+              "over the cap: first MAX_LIGHTS packed, overflow detected");
+        check(static_cast<int>(mp.shadows.size()) == MAX_SHADOW_LIGHTS && mp.lights[MAX_SHADOW_LIGHTS].shadowIndex == -1,
+              "shadow casters capped at MAX_SHADOW_LIGHTS");
+
+        // property visibility per type
+        LightComponent probe;
+        auto visible = [&probe](LightKind kind) {
+            probe.kind = kind;
+            std::vector<Property> props;
+            probe.collect_properties(props);
+            std::string names;
+            for (const auto& p : props) if (p.is_visible()) names += p.name + ",";
+            return names;
+        };
+        const std::string dn = visible(LightKind::Directional), pn = visible(LightKind::Point), sn = visible(LightKind::Spot);
+        check(dn.find("Shadows") != std::string::npos && dn.find("Spot cutoff") == std::string::npos, "directional: shadows, no spot fields");
+        check(pn.find("Shadows") == std::string::npos && pn.find("Spot") == std::string::npos, "point: no shadows, no spot fields");
+        check(sn.find("Shadows") != std::string::npos && sn.find("Spot cutoff") != std::string::npos &&
+              sn.find("Spot falloff") != std::string::npos, "spot: shadows and spot fields");
+        check(sn.find("Type") != std::string::npos && sn.find("Enabled") != std::string::npos &&
+              sn.find("Color") != std::string::npos && sn.find("Intensity") != std::string::npos, "common fields always shown");
     }
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");

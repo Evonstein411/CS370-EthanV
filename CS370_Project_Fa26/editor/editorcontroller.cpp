@@ -147,6 +147,7 @@ void EditorController::handle_char(unsigned int codepoint) {
 
 void EditorController::handle_resize(int width, int height) {
     glViewport(0, 0, width, height);
+    view.resize(width, height);   // outline FBO follows the window size
     HUD::instance().set_screen_size(width, height);
 }
 
@@ -198,6 +199,44 @@ void EditorController::add_object() {
     auto node = std::make_unique<SceneNode>(name);
     node->add_component(std::make_unique<MeshComponent>());
     select_node(model.add_node(std::move(node)));
+}
+
+SceneNode* EditorController::add_light(LightKind kind) {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return nullptr;
+    int count = 0;
+    scene->for_each([&](SceneNode* n) { if (n && n->get_component<LightComponent>()) ++count; });
+    auto node = std::make_unique<SceneNode>("light" + std::to_string(count + 1));
+    // spread new lights out a little so several are easy to tell apart
+    node->position = vmath::vec3(static_cast<float>((count % 5) * 4 - 8), 5.0f, static_cast<float>((count / 5) * 4 - 8));
+    node->rotation = vmath::vec3(-90.0f, 0.0f, 0.0f);   // forward (-Z) points down
+    auto light = std::make_unique<LightComponent>();
+    light->kind = kind;
+    node->add_component(std::move(light));
+    SceneNode* added = model.add_node(std::move(node));
+    if (added) select_node(added);
+    return added;
+}
+
+void EditorController::apply_property(const std::function<void(const void*)>& setter, const void* value) {
+    if (setter) setter(value);
+}
+
+bool EditorController::save_current_scene() {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return false;
+    const bool ok = scene->filePath.empty() ? scene->save(scene->name + ".df") : scene->save();
+    if (ok) rescan_assets();
+    return ok;
+}
+
+std::string EditorController::save_scene_as() {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return {};
+    const std::string path = model.get_assets().unique_path("scenes", scene->name, ".df");
+    if (!scene->save(path)) return {};
+    rescan_assets();
+    return path;
 }
 
 void EditorController::toggle_camera_mode() {

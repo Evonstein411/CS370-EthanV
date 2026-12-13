@@ -91,7 +91,6 @@ public:
     void hide_save_dialog();
 
     void toggle_camera_mode();
-    void toggle_lights();
 
 private:
     SceneModel& model;
@@ -119,7 +118,8 @@ private:
     Button* loadSceneButton = nullptr;
     Button* saveSceneButton = nullptr;
     Button* cameraModeButton = nullptr;
-    Button* lightButton = nullptr;
+    Button* addLightButton = nullptr;
+    Button* saveAsButton = nullptr;
     Button* deleteButton = nullptr;
 
 

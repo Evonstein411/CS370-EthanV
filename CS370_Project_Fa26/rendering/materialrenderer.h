@@ -18,12 +18,17 @@ public:
     void draw(GLuint mesh, const Material& material, const vmath::mat4& modelMatrix, const Camera& camera);
     void forget_textures();   // after an asset rescan: re-resolve texture paths on next use
 
+    // Per-frame light state from Renderer: the LightBuffer UBO holding count lights, and the
+    // shadow maps / light-space matrices of the shadow-casting lights (index = shadowIndex).
+    void set_frame_lights(GLuint lightBuffer, int count, const std::vector<vmath::mat4>& lightSpace,
+                          const std::vector<GLuint>& shadowTextures);
+
 private:
     struct ProgramInfo {
         GLuint program = 0;
         GLint vPos = -1, vNorm = -1, vTex = -1, vTang = -1, vBiTang = -1;
         GLint proj = -1, camera = -1, model = -1, normal = -1, eye = -1;
-        GLint material = -1, numLights = -1, lightOn = -1, tint = -1;
+        GLint material = -1, numLights = -1, tint = -1, shadowMaps = -1, lightSpace = -1;
         GLint numLayers = -1, layerBlend = -1, layerFactor = -1, layerMap[4] = {-1, -1, -1, -1};
         GLint normalMap = -1, useNormalMap = -1, unlit = -1;
         GLuint lightsBlock = GL_INVALID_INDEX, materialsBlock = GL_INVALID_INDEX;
@@ -35,6 +40,11 @@ private:
     };
 
     std::vector<ProgramInfo> programs;     // indexed like material_shader_table()
+    GLuint frameLightBuffer = 0;
+    int frameLightCount = 0;
+    std::vector<vmath::mat4> frameLightSpace;
+    std::vector<GLuint> frameShadowTextures;
+    static GLuint build_program(const char* vertexPath, const char* fragmentPath);
     GLuint materialBuffer = 0;
     GLuint samplers[3] = {0, 0, 0};        // indexed by TextureWrap
     std::unordered_map<const Material*, SlotInfo> slots;

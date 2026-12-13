@@ -4,6 +4,7 @@
 #include "scenemodel.h"
 #include <algorithm>
 #include "content/materiallibrary.h"
+#include "nodes/lightcomponent.h"
 #include "rendering/geometry.h"
 #include "../nodes/scenenode.h"
 #include "nodes/meshcomponent.h"
@@ -63,6 +64,28 @@ void SceneModel::close_scene(Scene* scene) {
 }
 
 
+std::vector<SceneNode*> add_default_lights(Scene& scene) {
+    // white point light (was whitePointLight in rendering/lights.h)
+    auto point = std::make_unique<SceneNode>("point light");
+    point->position = vmath::vec3(3.0f, 1.0f, 3.0f);
+    auto pointLight = std::make_unique<LightComponent>();
+    pointLight->kind = LightKind::Point;
+    point->add_component(std::move(pointLight));
+
+    // dim directional fill (was fillLight): forward (-Z) rotated to (-0.3, -1, -0.4)
+    auto fill = std::make_unique<SceneNode>("fill light");
+    fill->position = vmath::vec3(0.0f, 10.0f, 0.0f);
+    fill->rotation = vmath::vec3(DEFAULT_FILL_ROTATION_X, DEFAULT_FILL_ROTATION_Y, 0.0f);
+    auto fillLight = std::make_unique<LightComponent>();
+    fillLight->kind = LightKind::Directional;
+    fillLight->intensity = 0.25f;
+    fillLight->ambient = 0.15f;
+    fillLight->specular = 0.4f;
+    fill->add_component(std::move(fillLight));
+
+    return { scene.add_root(std::move(point)), scene.add_root(std::move(fill)) };
+}
+
 void SceneModel::create_default_scene() {
     create_scene("Desert");
     Scene* scene = activeScene;
@@ -100,6 +123,9 @@ void SceneModel::create_default_scene() {
     SceneNode* room = scene->add_root(std::make_unique<SceneNode>("room"));
 
     add_mesh("sphere", sphereID, {0,0,0}, {2,2,2}, {0,0,0}, defaultMat, nullptr);
+
+    // the two lights the editor always had, now ordinary scene nodes
+    for (SceneNode* n : add_default_lights(*scene)) (void)n;
     add_mesh("floor",  cubeID,   {0,-3,0}, {50,2,50}, {0,0,0}, floorMat, room);
     add_mesh("wall1",  cubeID,   {25,3,0}, {1,10,50}, {0,0,0}, defaultMat, room);
     add_mesh("wall2",  cubeID,   {-25,3,0}, {1,10,50}, {0,0,0}, defaultMat, room);

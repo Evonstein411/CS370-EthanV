@@ -11,6 +11,12 @@
 #include "rendering/gizmo.h"
 #include "../content/assetdatabase.h"
 
+// Euler angles (degrees) that turn a node's forward axis (-Z) into the old fill light's direction.
+inline constexpr float DEFAULT_FILL_ROTATION_X = -68.2f;
+inline constexpr float DEFAULT_FILL_ROTATION_Y = 15.56f;
+// Adds the default point + directional fill light nodes as roots; returns them.
+std::vector<SceneNode*> add_default_lights(Scene& scene);
+
 class SceneModel {
 public:
     SceneModel();

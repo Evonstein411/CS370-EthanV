@@ -25,6 +25,11 @@ struct Property {
     float min = 0.0f;
     float max = 1.0f;
     std::vector<std::string> enumNames;
+    // Optional: the row is shown only while this returns true (e.g. spot-only fields).
+    // The properties panel rebuilds after Enum/Bool edits, so the visible set follows the data.
+    std::function<bool()> visibleIf;
+
+    bool is_visible() const { return !visibleIf || visibleIf(); }
 };
 
 #endif

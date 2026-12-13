@@ -1,7 +1,6 @@
 #ifndef DRAW_OBJECTS_H
 #define DRAW_OBJECTS_H
 #include "shaders.h"
-#include "lights.h"
 #include "textures.h"
 #include "geometry.h"
 #include <vector>

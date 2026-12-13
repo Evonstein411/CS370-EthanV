@@ -9,6 +9,7 @@
 #include "../common/GLFWutils.h"
 #include "../nodes/meshcomponent.h"
 #include "materialrenderer.h"
+#include "lightpacking.h"
 
 
 struct HitResult {
@@ -38,6 +39,18 @@ private:
     int color_to_index(unsigned char r, unsigned char g, unsigned char b);
 
     MaterialRenderer materialRenderer;
+
+    // lights (from LightComponents every frame) and shadow maps
+    void update_lights(SceneModel& model, int width, int height);
+    void draw_shadow_pass(Scene& scene, const ShadowCaster& caster, int slot);
+    void draw_light_gizmos(SceneModel& model, const Camera& camera);
+    GLuint lightBuffer = 0;
+    bool warnedLightCap = false;
+    GLuint shadowProgram = 0;
+    GLint shadowProjLoc = -1, shadowCamLoc = -1, shadowModelLoc = -1, shadowPosLoc = -1;
+    std::vector<GLuint> shadowFBOs;        // pooled: grows to MAX_SHADOW_LIGHTS, only when needed
+    std::vector<GLuint> shadowTextures;
+    Material lightGizmoMaterial;           // unlit tint used for the light icons
     GLuint outlineFBO = 0;
     GLuint outlineMaskTex = 0;
 };
