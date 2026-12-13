@@ -2,6 +2,7 @@
 // Created by ethan on 11/18/2026.
 //
 #include "scenemodel.h"
+#include <algorithm>
 #include "rendering/materials.h"
 #include "rendering/geometry.h"
 #include "../nodes/scenenode.h"

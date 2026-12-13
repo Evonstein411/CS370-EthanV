@@ -2,6 +2,7 @@
 #define GEOMETRY_H
 
 #include <string>
+#include <algorithm>
 #include <filesystem>
 #include <array>
 #include <cstdio>

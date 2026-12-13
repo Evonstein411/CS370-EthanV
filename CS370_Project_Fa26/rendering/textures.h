@@ -2,6 +2,8 @@
 #define TEXTURE_H
 
 #include <string>
+#include <algorithm>
+#include <cstring>
 #include <vector>
 #include <filesystem>
 #include "../common/textureutils.h"
