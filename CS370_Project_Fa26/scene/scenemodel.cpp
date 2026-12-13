@@ -76,8 +76,8 @@ void SceneModel::create_default_scene() {
     //lambda for building material meshes
     auto add_material_mesh = [&](const std::string& name, GLuint mesh,
                                  const vmath::vec3& pos, const vmath::vec3& scale, const vmath::vec3& rot,
-                                 const Material& mat) {
-        auto* node = new SceneNode();
+                                 const Material& mat, SceneNode* parent) {
+        auto node = std::make_unique<SceneNode>();
         node->name = name;
         node->position = pos;
         node->scale = scale;
@@ -90,15 +90,18 @@ void SceneModel::create_default_scene() {
         meshComp->on_loaded();                 // builds the material index / UBO entry
 
         node->add_component(std::move(meshComp));
-        scene->add_root(node);
+        return scene->add_node(std::move(node), parent);
     };
 
-    add_material_mesh("sphere", sphereID, {0,0,0}, {2,2,2}, {0,0,0}, baseMaterial);
-    add_material_mesh("floor",  cubeID,   {0,-3,0}, {50,2,50}, {0,0,0}, baseMaterial);
-    add_material_mesh("wall1",  cubeID,   {25,3,0}, {1,10,50}, {0,0,0}, baseMaterial);
-    add_material_mesh("wall2",  cubeID,   {-25,3,0}, {1,10,50}, {0,0,0}, baseMaterial);
-    add_material_mesh("wall3",  cubeID,   {0,3,25}, {50,10,1}, {0,0,0}, baseMaterial);
-    add_material_mesh("wall4",  cubeID,   {0,3,-25}, {50,10,1}, {0,0,0}, baseMaterial);
+    // empty grouping node: the room's floor and walls move together
+    SceneNode* room = scene->add_root(std::make_unique<SceneNode>("room"));
+
+    add_material_mesh("sphere", sphereID, {0,0,0}, {2,2,2}, {0,0,0}, baseMaterial, nullptr);
+    add_material_mesh("floor",  cubeID,   {0,-3,0}, {50,2,50}, {0,0,0}, baseMaterial, room);
+    add_material_mesh("wall1",  cubeID,   {25,3,0}, {1,10,50}, {0,0,0}, baseMaterial, room);
+    add_material_mesh("wall2",  cubeID,   {-25,3,0}, {1,10,50}, {0,0,0}, baseMaterial, room);
+    add_material_mesh("wall3",  cubeID,   {0,3,25}, {50,10,1}, {0,0,0}, baseMaterial, room);
+    add_material_mesh("wall4",  cubeID,   {0,3,-25}, {50,10,1}, {0,0,0}, baseMaterial, room);
 
 }
 
@@ -132,9 +135,24 @@ void SceneModel::remove_selected() {
 void SceneModel::remove_node(SceneNode* node) {
     if (!node) return;
     if (Scene* scene = get_active_scene())
-        scene->remove_root(node);
-    if (get_selected() == node)
-        set_selected(nullptr);
+        scene->remove_node(node);   // also clears the selection if it was inside the subtree
+}
+
+bool SceneModel::reparent_node(SceneNode* node, SceneNode* newParent) {
+    Scene* scene = get_active_scene();
+    return scene && scene->reparent(node, newParent, true);
+}
+
+void SceneModel::set_node_enabled(SceneNode* node, bool enabled) {
+    Scene* scene = get_active_scene();
+    if (!node || !scene || !scene->contains(node) || node->enabled == enabled) return;
+    node->enabled = enabled;
+    scene->mark_changed();
+}
+
+SceneNode* SceneModel::add_node(std::unique_ptr<SceneNode> node, SceneNode* parent) {
+    Scene* scene = get_active_scene();
+    return scene ? scene->add_node(std::move(node), parent) : nullptr;
 }
 
 

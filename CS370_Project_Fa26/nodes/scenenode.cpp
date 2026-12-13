@@ -6,6 +6,7 @@
 
 #include "lightcomponent.h"
 #include "meshcomponent.h"
+#include "transformmath.h"
 
 
 static std::unique_ptr<Component> create_component(const std::string& type) {
@@ -48,19 +49,11 @@ void SceneNode::load_from_parsed(
 }
 
 
-
 SceneNode::SceneNode(std::string name)
     : name(std::move(name)) {}
 
-SceneNode::~SceneNode() {
-    if (parent)
-        parent->remove_child(this);
-
-    for (SceneNode* c : children) {
-        if (c) c->parent = nullptr;
-    }
-    children.clear();
-}
+// children are owned by unique_ptr and destroyed with this node
+SceneNode::~SceneNode() = default;
 
 void SceneNode::add_component(std::unique_ptr<Component> c) {
     if (c)
@@ -94,30 +87,65 @@ vmath::mat4 SceneNode::get_world_matrix() const {
     return local;
 }
 
-void SceneNode::add_child(SceneNode* child) {
-    if (!child || child == this) return;
-
-    for (const SceneNode* c : children) {
-        if (c == child) return;
-    }
-
-    if (child->parent)
-        child->parent->remove_child(child);
-
-    child->parent = this;
-    children.push_back(child);
+vmath::vec3 SceneNode::get_world_position() const {
+    const vmath::vec4 col = get_world_matrix()[3];
+    return {col[0], col[1], col[2]};
 }
 
-void SceneNode::remove_child(SceneNode* child) {
-    if (!child) return;
+void SceneNode::set_world_matrix(const vmath::mat4& world) {
+    vmath::mat4 local = world;
+    if (parent) {
+        const vmath::mat4 parentInverse = parent->get_world_matrix().inverse();
+        local = parentInverse * world;
+    }
+    decompose_trs(local, position, rotation, scale);
+}
 
+SceneNode* SceneNode::add_child(std::unique_ptr<SceneNode> child, int index) {
+    if (!child || child.get() == this || child->is_ancestor_of(this)) return nullptr;
+    SceneNode* raw = child.get();
+    raw->parent = this;
+    if (index < 0 || index > static_cast<int>(children.size()))
+        children.push_back(std::move(child));
+    else
+        children.insert(children.begin() + index, std::move(child));
+    return raw;
+}
+
+std::unique_ptr<SceneNode> SceneNode::detach_child(SceneNode* child) {
     for (auto it = children.begin(); it != children.end(); ++it) {
-        if (*it == child) {
+        if (it->get() == child) {
+            std::unique_ptr<SceneNode> owned = std::move(*it);
             children.erase(it);
-            child->parent = nullptr;
-            return;
+            owned->parent = nullptr;
+            return owned;
         }
     }
+    return nullptr;
+}
+
+bool SceneNode::is_ancestor_of(const SceneNode* node) const {
+    for (const SceneNode* p = node ? node->parent : nullptr; p; p = p->parent)
+        if (p == this) return true;
+    return false;
+}
+
+int SceneNode::child_index(const SceneNode* child) const {
+    for (size_t i = 0; i < children.size(); ++i)
+        if (children[i].get() == child) return static_cast<int>(i);
+    return -1;
+}
+
+int SceneNode::get_depth() const {
+    int depth = 0;
+    for (const SceneNode* p = parent; p; p = p->parent) ++depth;
+    return depth;
+}
+
+bool SceneNode::is_enabled_in_hierarchy() const {
+    for (const SceneNode* n = this; n; n = n->parent)
+        if (!n->enabled) return false;
+    return true;
 }
 
 void SceneNode::write(std::ostream& out) const {
@@ -136,7 +164,14 @@ void SceneNode::write(std::ostream& out) const {
 }
 
 bool SceneNode::read_field(const std::string& key, std::istream& iss) {
-    if (key == "name") { /* trim and assign */ return true; }
+    if (key == "name") {
+        std::string value;
+        std::getline(iss >> std::ws, value);
+        while (!value.empty() && (value.back() == '\r' || value.back() == ' ' || value.back() == '\t'))
+            value.pop_back();
+        name = value;
+        return true;
+    }
     if (key == "position") { iss >> position[0] >> position[1] >> position[2]; return true; }
     if (key == "rotation") { iss >> rotation[0] >> rotation[1] >> rotation[2]; return true; }
     if (key == "scale")    { iss >> scale[0] >> scale[1] >> scale[2]; return true; }
@@ -163,6 +198,11 @@ void SceneNode::collect_properties(std::vector<Property>& out){
         "Name", PropertyType::String,
         [this](void* p) { *static_cast<std::string*>(p) = name; },
         [this](const void* p) { const_cast<SceneNode*>(this)->name = *static_cast<const std::string*>(p); }
+    });
+    out.push_back({
+        "Enabled", PropertyType::Bool,
+        [this](void* p) { *static_cast<bool*>(p) = enabled; },
+        [this](const void* p) { enabled = *static_cast<const bool*>(p); }
     });
     out.push_back({
         "Position", PropertyType::Vec3,

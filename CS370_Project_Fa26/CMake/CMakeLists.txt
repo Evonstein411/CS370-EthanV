@@ -162,6 +162,8 @@ set(COMMON_FILES
         ../rendering/gizmo.h
         ../kitUI/theme.h
         ../nodes/lightcomponent.cpp
+        ../nodes/transformmath.cpp
+        ../nodes/transformmath.h
         ../editor/editorexposed.h
 
 

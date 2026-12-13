@@ -3,6 +3,8 @@
 //
 
 #include "renderer.h"
+#include <functional>
+#include <vector>
 #include "../nodes/scenenode.h"
 #include "shaders.h"
 #include "geometry.h"
@@ -60,8 +62,8 @@ void Renderer::draw_scene(SceneModel& model) {
     if (!scene) return;
     const Camera camera = model.get_active_camera();
 
-    scene->for_each([&](SceneNode* node) {
-        if (!node || !node->enabled) return;
+    scene->for_each_enabled([&](SceneNode* node) {
+        if (!node) return;
         if (auto* mesh = node->get_component<MeshComponent>()) {
             draw_mesh(mesh, node->get_world_matrix(), camera);
         }
@@ -112,19 +114,23 @@ void Renderer::create_outline_fbo(const int width, const int height) {
 
 void Renderer::draw_selection_outline(const SceneModel& model, const Camera& camera, int width, int height) {
     SceneNode* selected = model.get_selected();
-    if (!selected) return;
-    if (!selected->get_component<MeshComponent>()) return;   // only outline meshes for now
+    if (!selected || !selected->is_enabled_in_hierarchy()) return;
+
+    // outline the selected node and every enabled mesh below it
+    std::vector<std::pair<GLuint, vmath::mat4>> outlined;
+    std::function<void(SceneNode*)> gather = [&](SceneNode* n) {
+        if (!n->enabled) return;
+        if (const auto* mc = n->get_component<MeshComponent>(); mc && mc->mesh != static_cast<GLuint>(-1))
+            outlined.emplace_back(mc->mesh, n->get_world_matrix());
+        for (const auto& child : n->children)
+            gather(child.get());
+    };
+    gather(selected);
+    if (outlined.empty()) return;
 
     //store background
     GLfloat prevClear[4];
     glGetFloatv(GL_COLOR_CLEAR_VALUE, prevClear);
-
-
-    const auto* meshComponent = selected->get_component<MeshComponent>();
-    if (!meshComponent || meshComponent->mesh == static_cast<GLuint>(-1)) return;
-
-    GLuint mesh = meshComponent->mesh;
-    vmath::mat4 modelMatrix = selected->get_world_matrix();
 
     // Mask pass
     glBindFramebuffer(GL_FRAMEBUFFER, outlineFBO);
@@ -136,13 +142,14 @@ void Renderer::draw_selection_outline(const SceneModel& model, const Camera& cam
     glUseProgram(maskProgram);
     glUniformMatrix4fv(maskProjMatLoc,  1, GL_FALSE, camera.get_proj_matrix());
     glUniformMatrix4fv(maskCamMatLoc,   1, GL_FALSE, camera.get_view_matrix());
-    glUniformMatrix4fv(maskModelMatLoc, 1, GL_FALSE, modelMatrix);
-
-    glBindVertexArray(VAOs[mesh]);
-    glBindBuffer(GL_ARRAY_BUFFER, ObjBuffers[mesh][PosBuffer]);
-    glVertexAttribPointer(maskVPos, posCoords, GL_FLOAT, GL_FALSE, 0, nullptr);
-    glEnableVertexAttribArray(maskVPos);
-    glDrawArrays(GL_TRIANGLES, 0, numVertices[mesh]);
+    for (const auto& [mesh, modelMatrix] : outlined) {
+        glUniformMatrix4fv(maskModelMatLoc, 1, GL_FALSE, modelMatrix);
+        glBindVertexArray(VAOs[mesh]);
+        glBindBuffer(GL_ARRAY_BUFFER, ObjBuffers[mesh][PosBuffer]);
+        glVertexAttribPointer(maskVPos, posCoords, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glEnableVertexAttribArray(maskVPos);
+        glDrawArrays(GL_TRIANGLES, 0, numVertices[mesh]);
+    }
 
     // Edge pass
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -175,7 +182,7 @@ void Renderer::draw_selection_outline(const SceneModel& model, const Camera& cam
 
 void Renderer::draw_translation_gizmo(const SceneModel& model, const Camera& camera, GizmoAxis activeGizmo) {
     const SceneNode* selected = model.get_selected();
-    if (!selected || gizmoArrowVAO == 0) return;
+    if (!selected || !selected->is_enabled_in_hierarchy() || gizmoArrowVAO == 0) return;
 
     constexpr float size = 0.35f;
     constexpr float length = 1.0f;
@@ -226,8 +233,8 @@ HitResult Renderer::pick(SceneModel &model, float mx, float my) {
 
     std::vector<SceneNode*> pickables;
     if (const Scene* scene = model.get_active_scene()) {
-        scene->for_each([&](SceneNode* n) {
-            if (!n || !n->enabled) return;
+        scene->for_each_enabled([&](SceneNode* n) {
+            if (!n) return;
             if (auto* mesh = n->get_component<MeshComponent>()) {
                 if (mesh->mesh != static_cast<GLuint>(-1))
                     pickables.push_back(n);
@@ -258,7 +265,7 @@ HitResult Renderer::pick(SceneModel &model, float mx, float my) {
     }
 
     // gizmo pass (same logic as the old hitdetection, using local proj/view)
-    if (SceneNode* selected = model.get_selected(); selected && gizmoArrowVAO != 0) {
+    if (SceneNode* selected = model.get_selected(); selected && selected->is_enabled_in_hierarchy() && gizmoArrowVAO != 0) {
         glDisable(GL_DEPTH_TEST);
 
         constexpr float size = 0.75f;

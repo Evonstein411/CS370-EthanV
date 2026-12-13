@@ -6,6 +6,7 @@
 #include "hud.h"
 #include "../common/GLFWutils.h"
 #include "rendering/camera.h"
+#include "../nodes/transformmath.h"
 
 
 EditorController::EditorController(SceneModel& model, Renderer& view) : model(model), view(view) {}
@@ -110,12 +111,16 @@ void EditorController::handle_cursor(double x, double y) {
     screenDir = screenDir * (1.0f / len);
 
     // Distance-based sensitivity
-    const float dist = vmath::length(cam.get_eye() - selected->position);
+    const float dist = vmath::length(cam.get_eye() - dragStartWorldPos);
     const float sensitivity = 0.0015f * dist;
 
     const float amount = vmath::dot(delta, screenDir) * sensitivity;
 
-    selected->position = dragStartPos + axis * amount;
+    // move along the world axis, then express the new point in the parent's space
+    const vmath::vec3 targetWorld = dragStartWorldPos + axis * amount;
+    selected->position = selected->parent
+        ? transform_point(selected->parent->get_world_matrix().inverse(), targetWorld)
+        : targetWorld;
 }
 
 void EditorController::handle_scroll(double xOffset, double yOffset) {
@@ -147,8 +152,32 @@ void EditorController::clear_selection() {
 }
 
 void EditorController::delete_selected() {
-    model.remove_selected();   // existing UI/scene function for now
-    model.clear_selection();
+    delete_node(model.get_selected());
+}
+
+void EditorController::delete_node(SceneNode* node) {
+    if (!node) return;
+    model.set_active_gizmo(GizmoAxis::NONE);
+    model.remove_node(node);   // frees the whole subtree, clears selection inside it
+}
+
+bool EditorController::reparent_node(SceneNode* node, SceneNode* newParent) {
+    return model.reparent_node(node, newParent);
+}
+
+void EditorController::set_node_enabled(SceneNode* node, bool enabled) {
+    model.set_node_enabled(node, enabled);
+}
+
+bool EditorController::load_scene(const std::string& path) {
+    Scene* scene = model.get_active_scene();
+    model.set_active_gizmo(GizmoAxis::NONE);
+    return scene && scene->load(path);
+}
+
+bool EditorController::save_scene(const std::string& fileName) {
+    Scene* scene = model.get_active_scene();
+    return scene && scene->save(fileName);
 }
 
 
@@ -156,11 +185,10 @@ void EditorController::add_object() {
     Scene* scene = model.get_active_scene();
     if (!scene) return;
 
-    std::string name = "object" + std::to_string(scene->roots.size() + 1);
-    auto* node = new SceneNode(name);
+    std::string name = "object" + std::to_string(scene->node_count() + 1);
+    auto node = std::make_unique<SceneNode>(name);
     node->add_component(std::make_unique<MeshComponent>());
-    scene->add_root(node);
-    select_node(node);
+    select_node(model.add_node(std::move(node)));
 }
 
 void EditorController::toggle_camera_mode() {
@@ -178,9 +206,9 @@ void EditorController::handle_camera_keys(int key, int action) {
 void EditorController::handle_selection_click(double x, double y) {
     HitResult hit = view.pick(model, static_cast<float>(x), HUD::instance().get_screen_height()-static_cast<float>(y));
 
-    if (hit.gizmo != GizmoAxis::NONE) {
+    if (hit.gizmo != GizmoAxis::NONE && model.get_selected()) {
         model.set_active_gizmo(hit.gizmo);
-        dragStartPos = model.get_selected()->position;
+        dragStartWorldPos = model.get_selected()->get_world_position();
         dragStartMouse = vmath::vec2(static_cast<float>(x), static_cast<float>(y));
         return;
     }

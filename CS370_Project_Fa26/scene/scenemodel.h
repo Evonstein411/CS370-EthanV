@@ -28,7 +28,10 @@ public:
     void set_selected(SceneNode* node);
     void clear_selection();
     void remove_selected();
-    void remove_node(SceneNode* node);
+    void remove_node(SceneNode* node);          // removes the node and its subtree
+    bool reparent_node(SceneNode* node, SceneNode* newParent);   // nullptr = top level, keeps world transform
+    void set_node_enabled(SceneNode* node, bool enabled);
+    SceneNode* add_node(std::unique_ptr<SceneNode> node, SceneNode* parent = nullptr);
     GizmoAxis get_active_gizmo() const { return activeGizmo; }
     void set_active_gizmo(GizmoAxis axis) { activeGizmo = axis; }
 

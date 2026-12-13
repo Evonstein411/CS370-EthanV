@@ -26,6 +26,11 @@ public:
     void delete_selected();
     void toggle_camera_mode();
     void add_object();
+    void delete_node(SceneNode* node);
+    bool reparent_node(SceneNode* node, SceneNode* newParent);   // nullptr = top level
+    void set_node_enabled(SceneNode* node, bool enabled);
+    bool load_scene(const std::string& path);
+    bool save_scene(const std::string& fileName);
 
 private:
     SceneModel& model;
@@ -37,7 +42,7 @@ private:
     float mouseLookSensitivity = 0.25f;
 
     // gizmo drag state
-    vmath::vec3 dragStartPos;
+    vmath::vec3 dragStartWorldPos;
     vmath::vec2 dragStartMouse;
 
     void handle_camera_keys(int key, int action);
