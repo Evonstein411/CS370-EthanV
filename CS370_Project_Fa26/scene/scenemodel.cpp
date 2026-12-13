@@ -24,6 +24,8 @@ SceneModel::SceneModel() {
     perspectiveCamera.set_eye({0.0f, 2.0f, 10.0f});
     perspectiveCamera.set_azimuth(0.0f);
     perspectiveCamera.set_elevation(0.0f);
+
+    assets.scan();
 }
 
 SceneModel::~SceneModel() {

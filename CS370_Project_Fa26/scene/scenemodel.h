@@ -9,6 +9,7 @@
 #include "../nodes/scenenode.h"
 #include "../rendering/camera.h"
 #include "rendering/gizmo.h"
+#include "../content/assetdatabase.h"
 
 class SceneModel {
 public:
@@ -35,6 +36,10 @@ public:
     GizmoAxis get_active_gizmo() const { return activeGizmo; }
     void set_active_gizmo(GizmoAxis axis) { activeGizmo = axis; }
 
+    // Assets
+    AssetDatabase& get_assets() { return assets; }
+    const AssetDatabase& get_assets() const { return assets; }
+
     //Cameras
     Camera& get_active_camera();
     const Camera& get_active_camera() const;
@@ -49,6 +54,7 @@ private:
     Scene* activeScene = nullptr;
 
     GizmoAxis activeGizmo = GizmoAxis::NONE;
+    AssetDatabase assets;
 
     Camera orthoCamera{CameraMode::ORTHO};
     Camera perspectiveCamera{CameraMode::PERSPECTIVE};

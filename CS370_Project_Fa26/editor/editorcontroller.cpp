@@ -7,6 +7,13 @@
 #include "../common/GLFWutils.h"
 #include "rendering/camera.h"
 #include "../nodes/transformmath.h"
+#include "../content/assetpaths.h"
+#include "../content/materialasset.h"
+#include "../rendering/geometry.h"
+#include "../rendering/textures.h"
+#include "../rendering/materials.h"
+#include <filesystem>
+#include <functional>
 
 
 EditorController::EditorController(SceneModel& model, Renderer& view) : model(model), view(view) {}
@@ -172,7 +179,9 @@ void EditorController::set_node_enabled(SceneNode* node, bool enabled) {
 bool EditorController::load_scene(const std::string& path) {
     Scene* scene = model.get_active_scene();
     model.set_active_gizmo(GizmoAxis::NONE);
-    return scene && scene->load(path);
+    if (!scene || !scene->load(path)) return false;
+    scene->name = std::filesystem::path(path).stem().string();
+    return true;
 }
 
 bool EditorController::save_scene(const std::string& fileName) {
@@ -264,4 +273,152 @@ void EditorController::handle_perspective_keys(int key, int action) {
 
     if (key == GLFW_KEY_SPACE)        cam.set_eye(cam.get_eye() + vmath::vec3(0, step, 0));
     if (key == GLFW_KEY_LEFT_CONTROL) cam.set_eye(cam.get_eye() + vmath::vec3(0, -step, 0));
+}
+
+// ---------------------------------------------------------------------------
+// Assets
+// ---------------------------------------------------------------------------
+
+namespace {
+    // One row per asset type that the editor can act on. Folders are navigated by the view.
+    struct AssetHandler {
+        AssetType type;
+        std::function<bool(EditorController&, const AssetEntry&)> activate;
+        std::function<bool(EditorController&, const AssetEntry&, SceneNode*)> drop_on_node;
+    };
+
+    const std::vector<AssetHandler>& asset_handlers() {
+        static const std::vector<AssetHandler> HANDLERS = {
+            { AssetType::Scene,
+              [](EditorController& c, const AssetEntry& a) { return c.load_scene(a.path); },
+              nullptr },
+            { AssetType::Mesh,
+              [](EditorController& c, const AssetEntry& a) { return c.create_mesh_node(a, nullptr) != nullptr; },
+              [](EditorController& c, const AssetEntry& a, SceneNode* t) { return c.create_mesh_node(a, t) != nullptr; } },
+            { AssetType::Texture,
+              nullptr,   // activation assigns to the selection; see activate_asset
+              [](EditorController& c, const AssetEntry& a, SceneNode* t) { return c.assign_texture(t, a); } },
+            { AssetType::Material,
+              nullptr,
+              [](EditorController& c, const AssetEntry& a, SceneNode* t) { return c.assign_material(t, a); } },
+        };
+        return HANDLERS;
+    }
+
+    const AssetHandler* find_handler(AssetType type) {
+        for (const auto& h : asset_handlers())
+            if (h.type == type) return &h;
+        return nullptr;
+    }
+}
+
+bool EditorController::activate_asset(const AssetEntry& asset) {
+    const AssetHandler* h = find_handler(asset.type);
+    if (!h) return false;
+    if (h->activate) return h->activate(*this, asset);
+    // types without their own activation apply to the selected node
+    return h->drop_on_node && h->drop_on_node(*this, asset, model.get_selected());
+}
+
+bool EditorController::drop_asset_on_node(const AssetEntry& asset, SceneNode* target) {
+    const AssetHandler* h = find_handler(asset.type);
+    return h && h->drop_on_node && h->drop_on_node(*this, asset, target);
+}
+
+SceneNode* EditorController::create_mesh_node(const AssetEntry& mesh, SceneNode* parent) {
+    if (mesh.type != AssetType::Mesh || !model.get_active_scene()) return nullptr;
+    int meshIndex = find_mesh(mesh.name);
+    if (meshIndex < 0) meshIndex = load_model(mesh.path.c_str(), mesh.name);   // e.g. a mesh in a subfolder
+    if (meshIndex < 0) return nullptr;
+
+    auto node = std::make_unique<SceneNode>(mesh.name);
+    auto meshComp = std::make_unique<MeshComponent>();
+    meshComp->mesh = static_cast<GLuint>(meshIndex);
+    meshComp->appearance.mode = DrawMode::Material;
+    meshComp->appearance.material = baseMaterial;
+    meshComp->on_loaded();
+    node->add_component(std::move(meshComp));
+
+    SceneNode* added = model.add_node(std::move(node), parent);
+    if (added && parent) {
+        // sit at the parent's origin, but with unit world scale and no inherited rotation
+        added->set_world_matrix(vmath::translate(parent->get_world_position()));
+    }
+    if (added) select_node(added);
+    return added;
+}
+
+bool EditorController::assign_texture(SceneNode* node, const AssetEntry& texture) {
+    if (!node || texture.type != AssetType::Texture) return false;
+    auto* meshComp = node->get_component<MeshComponent>();
+    if (!meshComp) return false;
+    if (load_texture_file(texture.path) < 0) return false;
+    meshComp->appearance.mode = DrawMode::Texture;
+    meshComp->appearance.textureName = texture.name;
+    meshComp->on_loaded();
+    return true;
+}
+
+// Phase 2 stop-gap: copies the .dfmat values into the node's Appearance. Phase 3 replaces
+// Appearance with a shared Material reference, so editing the asset will update every user.
+bool EditorController::assign_material(SceneNode* node, const AssetEntry& material) {
+    if (!node || material.type != AssetType::Material) return false;
+    auto* meshComp = node->get_component<MeshComponent>();
+    if (!meshComp) return false;
+    MaterialAsset mat;
+    if (!mat.load(material.path)) return false;
+
+    Appearance& look = meshComp->appearance;
+    switch (mat.mode) {
+        case MaterialMode::SolidColor:
+            look.mode = DrawMode::SolidColor;
+            look.color = mat.color;
+            break;
+        case MaterialMode::Phong:
+            look.mode = DrawMode::Material;
+            for (int i = 0; i < 4; ++i) {
+                look.material.ambient[i]  = mat.ambient[i];
+                look.material.diffuse[i]  = mat.diffuse[i];
+                look.material.specular[i] = mat.specular[i];
+            }
+            look.material.shininess = mat.shininess;
+            break;
+        case MaterialMode::Texture: {
+            if (mat.textures.empty()) return false;
+            for (const AssetEntry* tex : model.get_assets().all_of_type(AssetType::Texture))
+                if (tex->name == mat.textures.front())
+                    load_texture_file(tex->path);
+            look.mode = DrawMode::Texture;
+            look.textureName = mat.textures.front();
+            break;
+        }
+    }
+    meshComp->on_loaded();
+    return true;
+}
+
+std::string EditorController::create_scene() {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return {};
+    const std::string path = model.get_assets().unique_path("scenes", "untitled", ".df");
+    model.set_active_gizmo(GizmoAxis::NONE);
+    scene->clear();
+    scene->name = std::filesystem::path(path).stem().string();
+    if (!scene->save(path)) return {};
+    rescan_assets();
+    return path;
+}
+
+std::string EditorController::create_material() {
+    const std::string path = model.get_assets().unique_path("materials", "material", ".dfmat");
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+    MaterialAsset mat;
+    mat.name = std::filesystem::path(path).stem().string();
+    if (!mat.save(path)) return {};
+    rescan_assets();
+    return path;
+}
+
+void EditorController::rescan_assets() {
+    model.get_assets().scan();
 }

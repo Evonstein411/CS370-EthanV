@@ -32,6 +32,16 @@ public:
     bool load_scene(const std::string& path);
     bool save_scene(const std::string& fileName);
 
+    // Assets (content drawer). Per-type behavior lives in the handler table in the .cpp.
+    bool activate_asset(const AssetEntry& asset);                          // double-click / Open
+    bool drop_asset_on_node(const AssetEntry& asset, SceneNode* target);   // target nullptr = top level
+    SceneNode* create_mesh_node(const AssetEntry& mesh, SceneNode* parent);
+    bool assign_texture(SceneNode* node, const AssetEntry& texture);
+    bool assign_material(SceneNode* node, const AssetEntry& material);
+    std::string create_scene();      // empties the active scene and saves it as a new file; returns its path
+    std::string create_material();   // writes a new default .dfmat; returns its path
+    void rescan_assets();
+
 private:
     SceneModel& model;
     Renderer& view;
