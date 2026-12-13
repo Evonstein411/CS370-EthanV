@@ -15,6 +15,8 @@
 #include "../nodes/meshcomponent.h"
 #include "../nodes/lightcomponent.h"
 #include "../rendering/lightpacking.h"
+#include "../nodes/cameracomponent.h"
+#include "../rendering/cameramath.h"
 #include "../content/materiallibrary.h"
 #include "../content/assetpaths.h"
 
@@ -292,6 +294,87 @@ int main() {
               sn.find("falloff") != std::string::npos, "spot: shadows and spot fields");
         check(sn.find("Type") != std::string::npos && sn.find("Light on") != std::string::npos &&
               sn.find("Color") != std::string::npos && sn.find("Intensity") != std::string::npos, "common fields always shown");
+    }
+
+
+    // cameras: save/load, main-camera exclusivity, mirror reflection math, oblique clip plane
+    {
+        Scene scene;
+        auto add_camera = [&scene](const std::string& name) {
+            auto n = std::make_unique<SceneNode>(name);
+            n->add_component(std::make_unique<CameraComponent>());
+            return scene.add_node(std::move(n), nullptr);
+        };
+        SceneNode* a = add_camera("cam a");
+        SceneNode* b = add_camera("cam b");
+        auto* ca = a->get_component<CameraComponent>();
+        auto* cb = b->get_component<CameraComponent>();
+        ca->projection = CameraProjection::Ortho; ca->fov = 33.0f; ca->orthoSize = 7.5f; ca->nearPlane = 0.5f;
+        ca->farPlane = 80.0f; ca->renderToTexture = false; ca->targetWidth = 256; ca->targetHeight = 128;
+        ca->lit = false; ca->mirror = true;
+
+        set_main_camera(scene, ca);
+        check(ca->isMain && !cb->isMain, "set_main_camera marks one camera");
+        // editing isMain on b through its property claims main and clears a
+        std::vector<Property> props;
+        cb->collect_properties(props);
+        for (auto& p : props) if (p.name == "  main") { bool on = true; p.setter(&on); }
+        resolve_main_camera_claims(scene);
+        check(cb->isMain && !ca->isMain && !cb->claimMain, "isMain stays exclusive after a property edit");
+
+        std::stringstream file;
+        scene.write_to(file);
+        Scene loaded;
+        check(loaded.read_from(file), "scene with cameras reloads");
+        const SceneNode* la = loaded.find_by_name("cam a");
+        const auto* lc = la ? la->get_component<CameraComponent>() : nullptr;
+        check(lc && lc->projection == CameraProjection::Ortho && lc->fov == 33.0f && lc->orthoSize == 7.5f &&
+              lc->nearPlane == 0.5f && lc->farPlane == 80.0f && !lc->renderToTexture && lc->targetWidth == 256 &&
+              lc->targetHeight == 128 && !lc->lit && lc->mirror && !lc->isMain, "every CameraComponent field round trips");
+        const SceneNode* lb = loaded.find_by_name("cam b");
+        check(lb && lb->get_component<CameraComponent>()->isMain, "main flag round trips");
+        check(find_camera_node(loaded, "cam b") == lb && find_camera_node(loaded, "nope") == nullptr, "camera lookup by node name");
+        check(camera_name_from_path(camera_texture_path("my cam")) == "my cam" && is_camera_texture_path("camera:x") &&
+              !is_camera_texture_path("textures/x.png"), "camera texture paths");
+
+        // reflect a camera at (0,0,5) looking down -Z across the plane z = 0 (normal +Z)
+        const vmath::vec4 plane = plane_from_point_normal(vmath::vec3(0, 0, 0), vmath::vec3(0, 0, 1));
+        const vmath::vec3 eye = reflect_point(plane, vmath::vec3(0, 0, 5));
+        check(near(eye[0], 0) && near(eye[1], 0) && near(eye[2], -5), "reflected eye is behind the mirror");
+        const vmath::vec4 fwd = mul_point(reflection_matrix(plane), vmath::vec4(0, 0, -1, 0));
+        check(near(fwd[2], 1.0f), "reflected forward points back toward +Z");
+        // a tilted plane: x = 2 with normal -X, point (5,1,0) reflects to (-1,1,0)
+        const vmath::vec4 tilted = plane_from_point_normal(vmath::vec3(2, 0, 0), vmath::vec3(-1, 0, 0));
+        const vmath::vec3 rp = reflect_point(tilted, vmath::vec3(5, 1, 0));
+        check(near(rp[0], -1) && near(rp[1], 1) && near(rp[2], 0), "reflection across an offset plane");
+
+        // oblique near plane: in the mirror pass, a point behind the mirror is clipped, one in front is kept
+        const vmath::mat4 view = vmath::lookat(vmath::vec3(0, 1, 6), vmath::vec3(0, 1, 0), vmath::vec3(0, 1, 0));
+        const vmath::mat4 mirrorView = view * reflection_matrix(plane);
+        const vmath::mat4 proj = perspective_projection(50.0f, 1.0f, 0.1f, 100.0f);
+        const vmath::mat4 oblique = oblique_projection(proj, transform_plane(mirrorView, plane));
+        auto ndc_z = [&](const vmath::vec3& p) {
+            const vmath::vec4 c = mul_point(oblique, mul_point(mirrorView, vmath::vec4(p[0], p[1], p[2], 1.0f)));
+            return c[2] / c[3];
+        };
+        const float front = ndc_z(vmath::vec3(0, 1, 3));    // in front of the mirror (viewer side)
+        const float behind = ndc_z(vmath::vec3(0, 1, -2));  // behind the mirror
+        check(front > -1.0f && front < 1.0f, "object in front of the mirror is inside the depth range");
+        check(behind < -1.0f || behind > 1.0f, "object behind the mirror is clipped by the oblique near plane");
+        {
+            // the same holds for an orthographic view camera (the editor's default)
+            const vmath::mat4 orthoProj = ortho_projection(-10, 10, -10, 10, 0.1f, 100.0f);
+            const vmath::mat4 ob = oblique_projection(orthoProj, transform_plane(mirrorView, plane));
+            auto oz = [&](const vmath::vec3& p) {
+                const vmath::vec4 c = mul_point(ob, mul_point(mirrorView, vmath::vec4(p[0], p[1], p[2], 1.0f)));
+                return c[2] / c[3];
+            };
+            check(oz(vmath::vec3(0, 1, 3)) > -1.0f && oz(vmath::vec3(0, 1, 3)) < 1.0f &&
+                  (oz(vmath::vec3(0, 1, -2)) < -1.0f || oz(vmath::vec3(0, 1, -2)) > 1.0f), "oblique clip works for ortho views");
+        }
+        const vmath::mat4 identityView = view_from_world(vmath::translate(0.0f, 0.0f, 5.0f) * vmath::scale(3.0f, 3.0f, 3.0f));
+        const vmath::vec4 originInView = mul_point(identityView, vmath::vec4(0, 0, 0, 1));
+        check(near(originInView[2], -5.0f), "camera view ignores node scale and looks down -Z");
     }
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");

@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include "../kitUI/hud.h"
+#include "../nodes/cameracomponent.h"
+#include "../nodes/scenenode.h"
+#include "../scene/scene.h"
 
 namespace {
     using Apply = std::function<void(std::function<void(MaterialAsset&)>)>;
@@ -169,6 +172,19 @@ std::vector<std::string> MaterialEditor::texture_choices() const {
     for (const AssetEntry* e : model.get_assets().all_of_type(AssetType::Texture))
         out.push_back(e->relativePath);
     std::sort(out.begin() + 1, out.end());
+    // camera images of the active scene: "camera:<node name>"
+    if (Scene* scene = model.get_active_scene()) {
+        scene->for_each([&](SceneNode* node) {
+            if (node && node->get_component<CameraComponent>()) {
+                const std::string path = camera_texture_path(node->name);
+                if (std::find(out.begin(), out.end(), path) == out.end()) out.push_back(path);
+            }
+        });
+    }
+    // keep a reference to a camera that no longer exists visible instead of dropping it
+    if (material)
+        for (const TextureLayer& layer : material->data.layers)
+            if (std::find(out.begin(), out.end(), layer.texture) == out.end()) out.push_back(layer.texture);
     return out;
 }
 

@@ -88,6 +88,7 @@ int main() {
                 TextureLayer{"textures/sub dir/carpet tile.jpg", LayerBlend::Multiply, 0.5f, TextureWrap::Mirrored}};
     m.normalMap = "textures/golfnormal.png";
     m.normalWrap = TextureWrap::Clamp;
+    m.layers.push_back(TextureLayer{"camera:mirror 1", LayerBlend::Add, 0.25f, TextureWrap::Clamp});   // camera image
     m.extraFields = {{"futurekey", "some value"}};
     const std::string matPath = (root / "materials" / "roundtrip.dfmat").string();
     check(m.save(matPath), "save .dfmat");
@@ -97,6 +98,7 @@ int main() {
           same(back.diffuse, m.diffuse) && back.shininess == m.shininess, "fields round trip");
     check(back.unlit == m.unlit, "unlit flag round trips");
     check(back.layers == m.layers, "texture layers round trip in order (blend, factor, wrap, path with spaces)");
+    check(back.layers.size() == 3 && back.layers[2].texture == "camera:mirror 1", "camera layer reference round trips");
     check(back.normalMap == m.normalMap && back.normalWrap == m.normalWrap, "normal map and its wrap round trip");
     check(back.extraFields.size() == 1 && back.extraFields[0].first == "futurekey" &&
           back.extraFields[0].second == "some value", "unknown keys preserved");

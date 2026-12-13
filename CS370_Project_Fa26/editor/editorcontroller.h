@@ -31,6 +31,9 @@ public:
     void toggle_camera_mode();
     void add_object();
     SceneNode* add_light(LightKind kind);                       // new light node above the origin, selected
+    SceneNode* add_camera();                                    // render-to-texture camera node, selected
+    SceneNode* add_mirror();                                    // quad + mirror camera + material sampling it
+    void set_main_camera(SceneNode* node);                      // only one main camera per scene
     void apply_property(const std::function<void(const void*)>& setter, const void* value);
     bool save_current_scene();                                  // back to its file, or scenes/<name>.df
     std::string save_scene_as();                                // copy under scenes/ with an automatic name

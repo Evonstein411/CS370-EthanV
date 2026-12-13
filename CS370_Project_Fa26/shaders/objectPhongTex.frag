@@ -65,6 +65,8 @@ uniform sampler2D layerMap3;
 uniform int NumLayers;
 uniform int LayerBlend[MaxLayers];
 uniform float LayerFactor[MaxLayers];
+uniform int LayerScreen[MaxLayers];   // 1: sample at the fragment's screen position (mirror images)
+uniform vec2 ViewportSize;
 uniform sampler2D normalMap;
 uniform int UseNormalMap;
 uniform int Unlit;
@@ -116,6 +118,11 @@ vec3 phong(vec3 N, vec3 V, vec3 P, vec3 baseColor)
     return min(rgb, vec3(1.0));
 }
 
+vec2 layer_uv(int i)
+{
+    return LayerScreen[i] != 0 ? gl_FragCoord.xy / ViewportSize : texCoord;
+}
+
 vec4 blend_layer(vec4 base, vec4 layer, int mode, float factor)
 {
     if (mode == 1) return mix(base, base * layer, factor);   // multiply
@@ -126,10 +133,10 @@ vec4 blend_layer(vec4 base, vec4 layer, int mode, float factor)
 void main()
 {
     vec4 color = vec4(1.0);
-    if (NumLayers > 0) color = mix(vec4(1.0), texture(layerMap0, texCoord), LayerFactor[0]);
-    if (NumLayers > 1) color = blend_layer(color, texture(layerMap1, texCoord), LayerBlend[1], LayerFactor[1]);
-    if (NumLayers > 2) color = blend_layer(color, texture(layerMap2, texCoord), LayerBlend[2], LayerFactor[2]);
-    if (NumLayers > 3) color = blend_layer(color, texture(layerMap3, texCoord), LayerBlend[3], LayerFactor[3]);
+    if (NumLayers > 0) color = mix(vec4(1.0), texture(layerMap0, layer_uv(0)), LayerFactor[0]);
+    if (NumLayers > 1) color = blend_layer(color, texture(layerMap1, layer_uv(1)), LayerBlend[1], LayerFactor[1]);
+    if (NumLayers > 2) color = blend_layer(color, texture(layerMap2, layer_uv(2)), LayerBlend[2], LayerFactor[2]);
+    if (NumLayers > 3) color = blend_layer(color, texture(layerMap3, layer_uv(3)), LayerBlend[3], LayerFactor[3]);
     color = clamp(color, 0.0, 1.0) * Tint;
 
     if (Unlit != 0) {

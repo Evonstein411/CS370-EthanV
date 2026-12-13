@@ -120,6 +120,8 @@ private:
     Button* cameraModeButton = nullptr;
     Button* addLightButton = nullptr;
     Button* saveAsButton = nullptr;
+    Button* addCameraButton = nullptr;
+    Button* addMirrorButton = nullptr;
     Button* deleteButton = nullptr;
 
 

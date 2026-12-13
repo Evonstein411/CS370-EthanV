@@ -46,6 +46,14 @@ void EditorUI::init() {
     saveSceneButton->on_press = [this] { show_save_dialog(); };
     topbar->add(saveSceneButton, 4, 0);
 
+    addCameraButton = new Button(150.0f, 40.0f, "Add Camera");
+    addCameraButton->on_press = [this] { controller.add_camera(); };
+    topbar->add(addCameraButton, 7, 0);
+
+    addMirrorButton = new Button(140.0f, 40.0f, "Add Mirror");
+    addMirrorButton->on_press = [this] { controller.add_mirror(); };
+    topbar->add(addMirrorButton, 8, 0);
+
     saveAsButton = new Button(120.0f, 40.0f, "Save As");
     saveAsButton->on_press = [this] { controller.save_scene_as(); };
     topbar->add(saveAsButton, 5, 0);

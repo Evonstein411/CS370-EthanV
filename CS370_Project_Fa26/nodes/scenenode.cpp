@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "lightcomponent.h"
+#include "cameracomponent.h"
 #include "meshcomponent.h"
 #include "transformmath.h"
 
@@ -12,6 +13,7 @@
 static std::unique_ptr<Component> create_component(const std::string& type) {
     if (type == "Mesh")  return std::make_unique<MeshComponent>();
     if (type == "Light") return std::make_unique<LightComponent>();
+    if (type == "Camera") return std::make_unique<CameraComponent>();
     // add new types here
     return nullptr;
 }

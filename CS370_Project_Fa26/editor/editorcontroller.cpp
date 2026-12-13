@@ -12,7 +12,9 @@
 #include "../rendering/geometry.h"
 #include "../rendering/textures.h"
 #include "../content/materiallibrary.h"
+#include "../nodes/cameracomponent.h"
 #include <filesystem>
+#include <cmath>
 #include <functional>
 
 
@@ -220,6 +222,72 @@ SceneNode* EditorController::add_light(LightKind kind) {
 
 void EditorController::apply_property(const std::function<void(const void*)>& setter, const void* value) {
     if (setter) setter(value);
+    // a camera switched to "main" clears the flag on every other camera
+    if (Scene* scene = model.get_active_scene()) resolve_main_camera_claims(*scene);
+}
+
+void EditorController::set_main_camera(SceneNode* node) {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return;
+    ::set_main_camera(*scene, node ? node->get_component<CameraComponent>() : nullptr);
+}
+
+namespace {
+    std::string unique_node_name(const Scene& scene, const std::string& base) {
+        for (int i = 1;; ++i) {
+            const std::string name = base + std::to_string(i);
+            if (!scene.find_by_name(name)) return name;
+        }
+    }
+}
+
+SceneNode* EditorController::add_camera() {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return nullptr;
+    auto node = std::make_unique<SceneNode>(unique_node_name(*scene, "camera"));
+    node->position = vmath::vec3(0.0f, 2.0f, 12.0f);   // looks down -Z at the origin
+    node->add_component(std::make_unique<CameraComponent>());
+    SceneNode* added = model.add_node(std::move(node));
+    if (added) select_node(added);
+    return added;
+}
+
+// One click: a thin box whose +Z face is the mirror, a mirror camera on the same node, and an
+// unlit Texture material whose only layer is that camera's image (materials/<name>.dfmat).
+SceneNode* EditorController::add_mirror() {
+    Scene* scene = model.get_active_scene();
+    const int cube = find_mesh("cube");
+    if (!scene || cube < 0) return nullptr;
+    const std::string name = unique_node_name(*scene, "mirror");
+
+    MaterialLibrary& library = MaterialLibrary::instance();
+    MaterialAsset data;
+    data.name = name;
+    data.mode = MaterialMode::Texture;
+    data.unlit = true;
+    data.layers.push_back(TextureLayer{camera_texture_path(name), LayerBlend::Mix, 1.0f, TextureWrap::Clamp});
+    const std::string relPath = std::string("materials/") + name + ".dfmat";
+    std::shared_ptr<Material> material = std::filesystem::exists(library.to_full(relPath)) ? library.get(relPath) : nullptr;
+    if (!material) material = library.create(relPath, data);
+    if (!material) return nullptr;
+
+    auto node = std::make_unique<SceneNode>(name);
+    node->position = vmath::vec3(0.0f, 2.0f, -8.0f);
+    node->scale = vmath::vec3(10.0f, 6.0f, 0.1f);
+    // turn the mirror's face (+Z) toward the editor camera around Y
+    const vmath::vec3 eye = model.get_active_camera().get_eye();
+    node->rotation = vmath::vec3(0.0f, std::atan2(eye[0] - node->position[0], eye[2] - node->position[2]) * 57.29578f, 0.0f);
+    auto mesh = std::make_unique<MeshComponent>();
+    mesh->mesh = static_cast<GLuint>(cube);
+    mesh->set_material(material);
+    node->add_component(std::move(mesh));
+    auto camera = std::make_unique<CameraComponent>();
+    camera->mirror = true;
+    node->add_component(std::move(camera));
+    SceneNode* added = model.add_node(std::move(node));
+    rescan_assets();
+    if (added) select_node(added);
+    return added;
 }
 
 bool EditorController::save_current_scene() {

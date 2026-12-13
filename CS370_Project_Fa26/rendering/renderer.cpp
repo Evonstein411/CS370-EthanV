@@ -13,6 +13,9 @@
 #include "hud.h"
 #include "../nodes/meshcomponent.h"
 #include "../nodes/lightcomponent.h"
+#include "../nodes/cameracomponent.h"
+#include "cameramath.h"
+#include <unordered_set>
 #include "../../common/shaderutils.h"
 #include <cstdio>
 
@@ -40,6 +43,18 @@ void Renderer::initialize(int width, int height) {
     shadowPosLoc = glGetAttribLocation(shadowProgram, "vPosition");
 
     lightGizmoMaterial.data.mode = MaterialMode::SolidColor;
+
+    // material layers "camera:<node>" sample the camera's latest image
+    materialRenderer.cameraImages = [this](const std::string& name) {
+        MaterialRenderer::CameraImage image;
+        const auto byName = cameraByName.find(name);
+        if (byName == cameraByName.end() || byName->second == currentPassCamera) return image;   // missing / feedback
+        const auto target = cameraTargets.find(byName->second);
+        if (target == cameraTargets.end() || !target->second.color) return image;
+        image.texture = target->second.color;
+        image.screenSpace = target->second.screenSpace;
+        return image;
+    };
     create_outline_fbo(width, height);
 
 
@@ -63,36 +78,33 @@ void Renderer::render(SceneModel& model, int width, int height) {
     Camera& camera = model.get_active_camera();
     camera.update_matrices(width, height);
 
-    //lights + shadow maps, then objects/scene
+    //lights + shadow maps (once per frame), camera/mirror passes, then the main pass
+    const ViewSetup mainView = ViewSetup::from_camera(camera, width, height);
     update_lights(model, width, height);
-    draw_scene(model);
-    draw_light_gizmos(model, camera);
+    render_camera_passes(model, mainView);
+    glViewport(0, 0, width, height);
+    draw_scene(model, mainView);
+    draw_light_gizmos(model, mainView);
+    draw_camera_gizmos(model, mainView);
     draw_selection_outline(model, camera, width, height);
     draw_translation_gizmo(model, camera, model.get_active_gizmo());
 
     glFlush();
 }
 
-void Renderer::draw_scene(SceneModel& model) {
+void Renderer::draw_scene(SceneModel& model, const ViewSetup& view, const SceneNode* skip) {
     Scene* scene = model.get_active_scene();
     if (!scene) return;
-    const Camera camera = model.get_active_camera();
-
     scene->for_each_enabled([&](SceneNode* node) {
-        if (!node) return;
-        if (auto* mesh = node->get_component<MeshComponent>()) {
-            draw_mesh(mesh, node->get_world_matrix(), camera);
-        }
-        else if (auto* light = node->get_component<LightComponent>()) {
-            // upload light or draw gizmo later
-        }
+        if (!node || node == skip) return;
+        if (auto* mesh = node->get_component<MeshComponent>())
+            draw_mesh(mesh, node->get_world_matrix(), view);
     });
-
 }
 
-void Renderer::draw_mesh(const MeshComponent* mesh, const mat4& modelMatrix, const Camera& camera) {
+void Renderer::draw_mesh(const MeshComponent* mesh, const mat4& modelMatrix, const ViewSetup& view) {
     if (!mesh || mesh->mesh == NO_MESH || !mesh->material) return;
-    materialRenderer.draw(mesh->mesh, *mesh->material, modelMatrix, camera);
+    materialRenderer.draw(mesh->mesh, *mesh->material, modelMatrix, view);
 }
 
 void Renderer::forget_textures() {
@@ -444,7 +456,7 @@ void Renderer::draw_shadow_pass(Scene& scene, const ShadowCaster& caster, int sl
     });
 }
 
-void Renderer::draw_light_gizmos(SceneModel& model, const Camera& camera) {
+void Renderer::draw_light_gizmos(SceneModel& model, const ViewSetup& camera) {
     Scene* scene = model.get_active_scene();
     static const int iconMesh = find_mesh("octahedron");
     if (!scene || iconMesh < 0) return;
@@ -457,5 +469,124 @@ void Renderer::draw_light_gizmos(SceneModel& model, const Camera& camera) {
         const vmath::vec3 p = node->get_world_position();
         const vmath::mat4 icon = vmath::translate(p) * vmath::scale(0.35f, 0.35f, 0.35f);
         materialRenderer.draw(static_cast<GLuint>(iconMesh), lightGizmoMaterial, icon, camera);
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Camera components. Each enabled camera with renderToTexture renders the scene into its own
+// target before the main pass (reusing draw_scene and this frame's shadow maps). A mirror camera
+// renders the current view reflected across its node's plane (normal = local +Z), with an oblique
+// near plane so nothing behind the mirror shows, and skips its own node.
+
+bool Renderer::ensure_target(CameraTarget& t, int width, int height) {
+    if (t.fbo && t.width == width && t.height == height) return true;
+    free_target(t);
+    t.width = width;
+    t.height = height;
+    glGenTextures(1, &t.color);
+    glBindTexture(GL_TEXTURE_2D, t.color);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glGenRenderbuffers(1, &t.depth);
+    glBindRenderbuffer(GL_RENDERBUFFER, t.depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+    glGenFramebuffers(1, &t.fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, t.fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t.color, 0);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, t.depth);
+    const bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    if (!ok) fprintf(stderr, "Camera target %dx%d incomplete\n", width, height);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    return ok;
+}
+
+void Renderer::free_target(CameraTarget& t) {
+    if (t.fbo) glDeleteFramebuffers(1, &t.fbo);
+    if (t.color) glDeleteTextures(1, &t.color);
+    if (t.depth) glDeleteRenderbuffers(1, &t.depth);
+    t = CameraTarget{};
+}
+
+void Renderer::render_camera_passes(SceneModel& model, const ViewSetup& mainView) {
+    Scene* scene = model.get_active_scene();
+    cameraByName.clear();
+    std::vector<std::pair<SceneNode*, CameraComponent*>> cameras;
+    std::unordered_set<const CameraComponent*> live;
+    if (scene) {
+        scene->for_each([&](SceneNode* node) {
+            if (!node) return;
+            for (CameraComponent* c : node->get_components<CameraComponent>()) {
+                live.insert(c);
+                cameraByName.emplace(node->name, c);   // first in scene order wins
+                if (c->renderToTexture && node->is_enabled_in_hierarchy()) cameras.emplace_back(node, c);
+            }
+        });
+    }
+    // free targets of removed cameras (or ones that stopped rendering to texture)
+    for (auto it = cameraTargets.begin(); it != cameraTargets.end();) {
+        const bool keep = live.count(it->first) && it->first->renderToTexture;
+        if (!keep) { free_target(it->second); it = cameraTargets.erase(it); } else ++it;
+    }
+
+    for (auto& [node, cam] : cameras) {
+        CameraTarget& target = cameraTargets[cam];
+        if (!ensure_target(target, cam->targetWidth, cam->targetHeight)) continue;
+        target.screenSpace = cam->mirror;
+
+        ViewSetup view;
+        view.width = target.width;
+        view.height = target.height;
+        const vmath::mat4 world = node->get_world_matrix();
+        bool draw = true;
+        if (cam->mirror) {
+            const vmath::vec4 n4 = mul_point(world, vmath::vec4(0.0f, 0.0f, 1.0f, 0.0f));
+            const vmath::vec4 plane = plane_from_point_normal(node->get_world_position(), vmath::vec3(n4[0], n4[1], n4[2]));
+            const vmath::vec3 e = mainView.eye;
+            draw = plane[0] * e[0] + plane[1] * e[1] + plane[2] * e[2] + plane[3] > 0.0f;   // viewer in front
+            view.view = mainView.view * reflection_matrix(plane);
+            view.eye = reflect_point(plane, e);
+            view.proj = oblique_projection(mainView.proj, transform_plane(view.view, plane));
+        } else {
+            view.view = view_from_world(world);
+            view.eye = node->get_world_position();
+            const float aspect = static_cast<float>(target.width) / static_cast<float>(target.height);
+            view.proj = cam->projection == CameraProjection::Perspective
+                ? perspective_projection(cam->fov, aspect, cam->nearPlane, cam->farPlane)
+                : ortho_projection(-cam->orthoSize * aspect, cam->orthoSize * aspect, -cam->orthoSize, cam->orthoSize,
+                                   cam->nearPlane, cam->farPlane);
+        }
+
+        glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
+        glViewport(0, 0, target.width, target.height);
+        glClearColor(backgroundColor[0], backgroundColor[1], backgroundColor[2], backgroundColor[3]);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (draw) {
+            currentPassCamera = cam;
+            materialRenderer.set_unlit_pass(!cam->lit);
+            if (cam->mirror) glFrontFace(GL_CW);   // a reflection flips triangle winding
+            draw_scene(model, view, node);         // never draw the camera's own node (the mirror)
+            glFrontFace(GL_CCW);
+            materialRenderer.set_unlit_pass(false);
+            currentPassCamera = nullptr;
+        }
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Renderer::draw_camera_gizmos(SceneModel& model, const ViewSetup& view) {
+    Scene* scene = model.get_active_scene();
+    static const int iconMesh = find_mesh("cone");
+    if (!scene || iconMesh < 0) return;
+    scene->for_each_enabled([&](SceneNode* node) {
+        const auto* cam = node ? node->get_component<CameraComponent>() : nullptr;
+        if (!cam || cam->mirror) return;   // a mirror is visible through its own mesh
+        lightGizmoMaterial.data.color = cam->isMain ? vmath::vec4(1.0f, 0.8f, 0.2f, 1.0f) : vmath::vec4(0.3f, 0.8f, 1.0f, 1.0f);
+        // cone tip (+Y in the mesh) turned to the camera's forward (-Z)
+        const vmath::mat4 icon = rigid_from_world(node->get_world_matrix()) *
+                                 vmath::rotate(-90.0f, vmath::vec3(1.0f, 0.0f, 0.0f)) * vmath::scale(0.5f, 0.5f, 0.5f);
+        materialRenderer.draw(static_cast<GLuint>(iconMesh), lightGizmoMaterial, icon, view);
     });
 }

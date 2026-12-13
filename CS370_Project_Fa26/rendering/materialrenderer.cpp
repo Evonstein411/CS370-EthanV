@@ -4,6 +4,7 @@
 #include "materialshaders.h"
 #include "materials.h"
 #include "lightpacking.h"
+#include "../nodes/cameracomponent.h"
 #include "lightlimits.h"
 #include <fstream>
 #include <sstream>
@@ -40,6 +41,8 @@ void MaterialRenderer::initialize() {
         p.normalMap = glGetUniformLocation(id, "normalMap");
         p.useNormalMap = glGetUniformLocation(id, "UseNormalMap");
         p.unlit = glGetUniformLocation(id, "Unlit");
+        p.layerScreen = glGetUniformLocation(id, "LayerScreen");
+        p.viewportSize = glGetUniformLocation(id, "ViewportSize");
         p.lightsBlock = glGetUniformBlockIndex(id, "LightBuffer");
         p.materialsBlock = glGetUniformBlockIndex(id, "MaterialBuffer");
 
@@ -106,7 +109,7 @@ int MaterialRenderer::slot_for(const Material& material) {
 }
 
 GLuint MaterialRenderer::texture_for(const std::string& relativePath) {
-    if (relativePath.empty()) return 0;
+    if (relativePath.empty() || is_camera_texture_path(relativePath)) return 0;
     if (const auto it = textureCache.find(relativePath); it != textureCache.end()) return it->second;
     const int index = load_texture_file(MaterialLibrary::instance().to_full(relativePath));
     const GLuint id = index >= 0 ? TextureIDs[static_cast<size_t>(index)] : 0;
@@ -126,23 +129,26 @@ void MaterialRenderer::bind_attribute(GLint location, GLuint mesh, int buffer, G
     glEnableVertexAttribArray(static_cast<GLuint>(location));
 }
 
-void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::mat4& modelMatrix, const Camera& camera) {
+void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::mat4& modelMatrix, const ViewSetup& camera) {
     if (mesh == static_cast<GLuint>(-1) || mesh >= VAOs.size()) return;
-    const int index = material_shader_index(material.data.mode);
+    // unlit camera passes draw Phong materials with the flat SolidColor program (tinted by diffuse)
+    const bool flatPhong = unlitPass && material.data.mode == MaterialMode::Phong;
+    const int index = material_shader_index(flatPhong ? MaterialMode::SolidColor : material.data.mode);
     if (index < 0 || index >= static_cast<int>(programs.size())) return;
     const ProgramInfo& p = programs[static_cast<size_t>(index)];
     const MaterialAsset& d = material.data;
 
     glUseProgram(p.program);
-    if (p.proj >= 0)   glUniformMatrix4fv(p.proj, 1, GL_FALSE, camera.get_proj_matrix());
-    if (p.camera >= 0) glUniformMatrix4fv(p.camera, 1, GL_FALSE, camera.get_view_matrix());
+    if (p.proj >= 0)   glUniformMatrix4fv(p.proj, 1, GL_FALSE, camera.proj);
+    if (p.camera >= 0) glUniformMatrix4fv(p.camera, 1, GL_FALSE, camera.view);
     if (p.model >= 0)  glUniformMatrix4fv(p.model, 1, GL_FALSE, modelMatrix);
     if (p.normal >= 0) {
         const vmath::mat4 normalMatrix = modelMatrix.inverse().transpose();
         glUniformMatrix4fv(p.normal, 1, GL_FALSE, normalMatrix);
     }
-    if (p.eye >= 0) glUniform3fv(p.eye, 1, camera.get_eye());
-    if (p.tint >= 0) glUniform4fv(p.tint, 1, d.color);
+    if (p.eye >= 0) glUniform3fv(p.eye, 1, camera.eye);
+    if (p.tint >= 0) glUniform4fv(p.tint, 1, flatPhong ? d.diffuse : d.color);
+    if (p.viewportSize >= 0) glUniform2f(p.viewportSize, static_cast<float>(camera.width), static_cast<float>(camera.height));
 
     if (p.lightsBlock != GL_INVALID_INDEX && frameLightBuffer)
         glBindBufferRange(GL_UNIFORM_BUFFER, 0, frameLightBuffer, 0, MAX_LIGHTS * sizeof(LightUniform));
@@ -165,14 +171,25 @@ void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::
     if (p.numLayers >= 0) {
         GLint blends[MAX_TEXTURE_LAYERS] = {0, 0, 0, 0};
         GLfloat factors[MAX_TEXTURE_LAYERS] = {1, 1, 1, 1};
+        GLint screen[MAX_TEXTURE_LAYERS] = {0, 0, 0, 0};
         int count = 0;
         for (const TextureLayer& layer : d.layers) {
             if (count >= MAX_TEXTURE_LAYERS) break;
-            const GLuint tex = texture_for(layer.texture);
+            GLuint tex = 0;
+            if (is_camera_texture_path(layer.texture)) {
+                if (cameraImages) {
+                    const CameraImage image = cameraImages(camera_name_from_path(layer.texture));
+                    tex = image.texture;
+                    screen[count] = image.screenSpace ? 1 : 0;
+                }
+            } else {
+                tex = texture_for(layer.texture);
+            }
             if (!tex) continue;
             glActiveTexture(GL_TEXTURE0 + count);
             glBindTexture(GL_TEXTURE_2D, tex);
-            glBindSampler(count, samplers[static_cast<int>(layer.wrap)]);
+            // camera images have no mipmaps: use the texture's own (linear, clamped) parameters
+            glBindSampler(count, is_camera_texture_path(layer.texture) ? 0 : samplers[static_cast<int>(layer.wrap)]);
             blends[count] = static_cast<GLint>(layer.blend);
             factors[count] = layer.factor;
             ++count;
@@ -180,6 +197,7 @@ void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::
         glUniform1i(p.numLayers, count);
         if (p.layerBlend >= 0)  glUniform1iv(p.layerBlend, MAX_TEXTURE_LAYERS, blends);
         if (p.layerFactor >= 0) glUniform1fv(p.layerFactor, MAX_TEXTURE_LAYERS, factors);
+        if (p.layerScreen >= 0) glUniform1iv(p.layerScreen, MAX_TEXTURE_LAYERS, screen);
     }
     if (p.useNormalMap >= 0) {
         const GLuint normalTex = texture_for(d.normalMap);
@@ -190,7 +208,7 @@ void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::
             glBindSampler(MAX_TEXTURE_LAYERS, samplers[static_cast<int>(d.normalWrap)]);
         }
     }
-    if (p.unlit >= 0) glUniform1i(p.unlit, d.unlit ? 1 : 0);
+    if (p.unlit >= 0) glUniform1i(p.unlit, (d.unlit || unlitPass) ? 1 : 0);
 
     glBindVertexArray(VAOs[mesh]);
     bind_attribute(p.vPos, mesh, PosBuffer, posCoords);

@@ -10,6 +10,8 @@
 #include "../nodes/meshcomponent.h"
 #include "materialrenderer.h"
 #include "lightpacking.h"
+#include "viewsetup.h"
+#include <unordered_map>
 
 
 struct HitResult {
@@ -28,10 +30,10 @@ public:
     void forget_textures();   // call after the asset folder is rescanned
 
 private:
-    void draw_scene(SceneModel& model);
+    void draw_scene(SceneModel& model, const ViewSetup& view, const SceneNode* skip = nullptr);
     void draw_selection_outline(const SceneModel& model, const Camera& camera, int width, int height);
     void draw_translation_gizmo(const SceneModel& model, const Camera& camera, GizmoAxis gizmoAxis);
-    void draw_mesh(const MeshComponent* mesh, const vmath::mat4& modelMatrix, const Camera& camera);
+    void draw_mesh(const MeshComponent* mesh, const vmath::mat4& modelMatrix, const ViewSetup& view);
     void draw_picking_object(GLuint mesh, GLuint colorBuffer, vmath::mat4 projMatrix, vmath::mat4 cameraMatrix, vmath::mat4 modelMatrix);
     void draw_pick_arrow(GLuint pickColorBuf, vmath::mat4 projMatrix, vmath::mat4 cameraMatrix , vmath::mat4 modelMatrix, GizmoAxis id);
     void create_outline_fbo(int width, int height);
@@ -43,7 +45,21 @@ private:
     // lights (from LightComponents every frame) and shadow maps
     void update_lights(SceneModel& model, int width, int height);
     void draw_shadow_pass(Scene& scene, const ShadowCaster& caster, int slot);
-    void draw_light_gizmos(SceneModel& model, const Camera& camera);
+    void draw_light_gizmos(SceneModel& model, const ViewSetup& view);
+
+    // camera components: render-to-texture targets and mirror passes (before the main pass)
+    struct CameraTarget {
+        GLuint fbo = 0, color = 0, depth = 0;
+        int width = 0, height = 0;
+        bool screenSpace = false;   // mirror images are sampled at the screen position
+    };
+    void render_camera_passes(SceneModel& model, const ViewSetup& mainView);
+    bool ensure_target(CameraTarget& target, int width, int height);
+    void free_target(CameraTarget& target);
+    void draw_camera_gizmos(SceneModel& model, const ViewSetup& view);
+    std::unordered_map<const struct CameraComponent*, CameraTarget> cameraTargets;
+    std::unordered_map<std::string, const struct CameraComponent*> cameraByName;   // first node with that name
+    const struct CameraComponent* currentPassCamera = nullptr;   // feedback guard
     GLuint lightBuffer = 0;
     bool warnedLightCap = false;
     GLuint shadowProgram = 0;

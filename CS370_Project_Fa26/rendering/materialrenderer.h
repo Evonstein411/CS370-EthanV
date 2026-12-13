@@ -7,6 +7,8 @@
 #include "../common/GLFWutils.h"
 #include "../content/materiallibrary.h"
 #include "camera.h"
+#include "viewsetup.h"
+#include <functional>
 
 // GPU side of materials (View). Owns one shader program per row of material_shader_table(),
 // the material uniform buffer (one slot per Material asset, re-uploaded when its revision
@@ -15,7 +17,13 @@
 class MaterialRenderer {
 public:
     void initialize();
-    void draw(GLuint mesh, const Material& material, const vmath::mat4& modelMatrix, const Camera& camera);
+    void draw(GLuint mesh, const Material& material, const vmath::mat4& modelMatrix, const ViewSetup& view);
+
+    // Layers whose path is "camera:<node>" ask this for the camera's current image.
+    // texture 0 = missing camera or a feedback loop (the layer is skipped).
+    struct CameraImage { GLuint texture = 0; bool screenSpace = false; };
+    std::function<CameraImage(const std::string& cameraName)> cameraImages;
+    void set_unlit_pass(bool unlit) { unlitPass = unlit; }   // cheap camera passes: no lighting
     void forget_textures();   // after an asset rescan: re-resolve texture paths on next use
 
     // Per-frame light state from Renderer: the LightBuffer UBO holding count lights, and the
@@ -30,7 +38,7 @@ private:
         GLint proj = -1, camera = -1, model = -1, normal = -1, eye = -1;
         GLint material = -1, numLights = -1, tint = -1, shadowMaps = -1, lightSpace = -1;
         GLint numLayers = -1, layerBlend = -1, layerFactor = -1, layerMap[4] = {-1, -1, -1, -1};
-        GLint normalMap = -1, useNormalMap = -1, unlit = -1;
+        GLint normalMap = -1, useNormalMap = -1, unlit = -1, layerScreen = -1, viewportSize = -1;
         GLuint lightsBlock = GL_INVALID_INDEX, materialsBlock = GL_INVALID_INDEX;
     };
     struct SlotInfo {
@@ -40,6 +48,7 @@ private:
     };
 
     std::vector<ProgramInfo> programs;     // indexed like material_shader_table()
+    bool unlitPass = false;
     GLuint frameLightBuffer = 0;
     int frameLightCount = 0;
     std::vector<vmath::mat4> frameLightSpace;
