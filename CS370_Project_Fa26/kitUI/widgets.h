@@ -12,6 +12,7 @@
 #include "scrollpanel.h"
 #include "filebrowser.h"
 #include "spacer.h"
+#include "tile.h"
 
 
 #endif //KITUI_WIDGETS_H

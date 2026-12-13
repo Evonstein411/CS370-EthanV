@@ -173,6 +173,8 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
             set_drop_target(nullptr);
             if (target)
                 target->on_drop(source);   // may destroy widgets; destroy_widget clears our pointers
+            else if (on_drop_outside && !find_topmost_widget(mx, my))
+                on_drop_outside(source, mx, my);
             consumed = true;
         }
         end_drag();

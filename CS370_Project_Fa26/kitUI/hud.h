@@ -3,6 +3,7 @@
 
 #include "widget.h"
 #include <vector>
+#include <functional>
 
 
 
@@ -23,6 +24,8 @@ public:
 
     void clear_focus();
     bool is_dragging() const { return dragging; }
+    // Called when a drag is released over no widget at all (e.g. the 3D viewport).
+    std::function<bool(Widget* source, float mx, float my)> on_drop_outside;
     Widget* get_drag_source() const { return dragging ? dragSource : nullptr; }
     void set_screen_size(int w, int h);
     int get_screen_width();

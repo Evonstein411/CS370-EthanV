@@ -173,6 +173,8 @@ set(COMMON_FILES
         ../content/materialasset.cpp
         ../kitUI/spacer.cpp
         ../kitUI/spacer.h
+        ../kitUI/tile.cpp
+        ../kitUI/tile.h
         ../editor/editorexposed.h
 
 
