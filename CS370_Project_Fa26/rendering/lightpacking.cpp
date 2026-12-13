@@ -5,6 +5,7 @@
 #include "../scene/scene.h"
 #include "../nodes/scenenode.h"
 #include "../nodes/lightcomponent.h"
+#include "cameramath.h"   // ortho_projection: common/vmath ortho() has the wrong z sign
 
 std::string shader_defines() {
     std::ostringstream out;
@@ -51,15 +52,6 @@ LightUniform pack_light(const LightComponent& light, const vmath::mat4& world) {
 }
 
 namespace {
-    // common/vmath.h ortho() has the wrong sign on the z translation (everything lands outside
-    // the depth range), so the shadow pass builds a standard glOrtho matrix here.
-    vmath::mat4 ortho_projection(float l, float r, float b, float t, float n, float f) {
-        return vmath::mat4(vmath::vec4(2.0f / (r - l), 0.0f, 0.0f, 0.0f),
-                           vmath::vec4(0.0f, 2.0f / (t - b), 0.0f, 0.0f),
-                           vmath::vec4(0.0f, 0.0f, -2.0f / (f - n), 0.0f),
-                           vmath::vec4(-(r + l) / (r - l), -(t + b) / (t - b), -(f + n) / (f - n), 1.0f));
-    }
-
     vmath::vec3 up_for(const vmath::vec3& dir) {
         return std::fabs(dir[1]) > 0.99f ? vmath::vec3(0.0f, 0.0f, 1.0f) : vmath::vec3(0.0f, 1.0f, 0.0f);
     }

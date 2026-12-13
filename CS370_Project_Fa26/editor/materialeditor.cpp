@@ -193,7 +193,8 @@ std::string MaterialEditor::layout_key() const {
     const MaterialAsset& d = material->data;
     return std::to_string(static_cast<int>(d.mode)) + "/" + std::to_string(d.unlit) + "/" +
            std::to_string(d.layers.size()) + "/" + std::to_string(d.normalMap.empty()) + "/" +
-           std::to_string(model.get_assets().all_of_type(AssetType::Texture).size());
+           std::to_string(model.get_assets().all_of_type(AssetType::Texture).size()) + "/" +
+           std::to_string(texture_choices().size());   // cameras added/removed refresh the dropdowns
 }
 
 void MaterialEditor::rebuild() {
