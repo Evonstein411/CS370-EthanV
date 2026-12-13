@@ -13,7 +13,7 @@
 
 
 EditorUI::EditorUI(SceneModel& model, EditorController& controller)
-    : model(model), controller(controller) {}
+    : model(model), controller(controller), drawer(model, controller) {}
 
 EditorUI::~EditorUI() {
 }
@@ -107,6 +107,13 @@ void EditorUI::init() {
     saveDialog->add(cancelSaveButton, 1, 2);
     saveDialog->hide();
 
+    // content drawer along the bottom; meshes dropped on the viewport become top-level nodes
+    drawer.init();
+    HUD::instance().on_drop_outside = [this](Widget* source, float, float) {
+        const AssetEntry* asset = drawer.asset_for_widget(source);
+        return asset && controller.drop_asset_on_node(*asset, nullptr);
+    };
+
     rebuild_properties(model.get_selected());
     rebuild_scene_graph();
     update();
@@ -118,6 +125,8 @@ void EditorUI::update() {
     if (scene != lastScene || (scene && scene->get_revision() != lastSceneRevision))
         rebuild_scene_graph();
     refresh_scene_graph_rows();
+
+    drawer.update();
 
     // keep the scene graph pinned to the right edge as it grows
     if (sceneGraphSection)
@@ -255,6 +264,13 @@ void EditorUI::toggle_expanded(SceneNode* node) {
 }
 
 bool EditorUI::handle_scene_graph_drop(Widget* source, SceneNode* newParent) {
+    // an asset from the content drawer: mesh -> new node under the row, texture/material -> assign
+    if (const AssetEntry* asset = drawer.asset_for_widget(source)) {
+        if (!controller.drop_asset_on_node(*asset, newParent)) return false;
+        rebuild_scene_graph();
+        return true;
+    }
+
     const auto it = rowNodeByWidget.find(source);
     if (it == rowNodeByWidget.end()) return false;
     SceneNode* node = it->second;

@@ -11,6 +11,7 @@
 #include "../kitUI/hud.h"
 #include "../kitUI/widgets.h"
 #include "property.h"
+#include "contentdrawer.h"
 
 struct PropertyRow {
     Property prop;
@@ -144,6 +145,8 @@ private:
     Button* cancelSaveButton = nullptr;
 
     SceneNode* lastSelected = nullptr;
+
+    ContentDrawer drawer;
 
 
 

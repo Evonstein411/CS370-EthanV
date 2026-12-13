@@ -175,6 +175,8 @@ set(COMMON_FILES
         ../kitUI/spacer.h
         ../kitUI/tile.cpp
         ../kitUI/tile.h
+        ../editor/contentdrawer.cpp
+        ../editor/contentdrawer.h
         ../editor/editorexposed.h
 
 
