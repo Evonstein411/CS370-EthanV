@@ -3,6 +3,7 @@
 
 #include "scene.h"
 #include "../nodes/scenenode.h"
+#include "../content/assetpaths.h"
 #include <fstream>
 #include <sstream>
 #include <filesystem>
@@ -143,7 +144,7 @@ bool Scene::save(const std::string& filename) {
 
     fs::path fullPath = path;
     if (!fullPath.has_parent_path())
-        fullPath = fs::path("../assets/scenes") / fullPath;
+        fullPath = fs::path(SCENES_DIR) / fullPath;
     if (fullPath.extension() != ".df")
         fullPath += ".df";
     if (fullPath.has_parent_path() && !fs::exists(fullPath.parent_path()))

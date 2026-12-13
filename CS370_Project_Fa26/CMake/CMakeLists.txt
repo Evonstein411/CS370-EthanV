@@ -164,6 +164,13 @@ set(COMMON_FILES
         ../nodes/lightcomponent.cpp
         ../nodes/transformmath.cpp
         ../nodes/transformmath.h
+        ../content/assetpaths.h
+        ../content/assettype.h
+        ../content/assettype.cpp
+        ../content/assetdatabase.h
+        ../content/assetdatabase.cpp
+        ../content/materialasset.h
+        ../content/materialasset.cpp
         ../kitUI/spacer.cpp
         ../kitUI/spacer.h
         ../editor/editorexposed.h
@@ -308,4 +315,14 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_SOURCE_DIR}/common/tangentspace.cpp
     )
     configure_target(DesertFoxSceneTests)
+
+    # asset layer tests: file system only, no GL
+    add_executable(DesertFoxAssetTests
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/assettests.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/assettype.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/assetdatabase.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/materialasset.cpp
+    )
+    target_compile_features(DesertFoxAssetTests PRIVATE cxx_std_17)
+    target_include_directories(DesertFoxAssetTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 endif()

@@ -7,6 +7,7 @@
 #include <array>
 #include <cstdio>
 #include "../common/objloader.h"
+#include "../content/assetpaths.h"
 #include <vector>
 
 
@@ -65,7 +66,7 @@ int load_model(const char* filename, const std::string& displayName);
 void load_gizmo_arrow();
 void build_solid_color_buffer(GLuint numVertices, const vmath::vec4& color, GLuint buffer);
 void build_hud_quad(GLuint obj);
-void scan_models(const std::string& folder = "../assets/models");
+void scan_models(const std::string& folder = MESHES_DIR);
 int add_model_file(const std::string& path);
 void build_fullscreen_quad();
 
@@ -111,7 +112,7 @@ inline int add_model_file(const std::string& path) {
     if (path.empty() || !fs::exists(path)) return -1;
 
     const fs::path src(path);
-    const fs::path destDir = "../assets/models";
+    const fs::path destDir = MESHES_DIR;
     if (!fs::exists(destDir))
         fs::create_directories(destDir);
 
@@ -285,7 +286,7 @@ inline void load_gizmo_arrow() {
     std::vector<vmath::vec2> uvs;
     std::vector<vmath::vec3> normals;
 
-    if (!loadOBJ("../assets/models/arrow.obj", vertices, uvs, normals) || vertices.empty()) {
+    if (!loadOBJ((std::string(MESHES_DIR) + "/arrow.obj").c_str(), vertices, uvs, normals) || vertices.empty()) {
         fprintf(stderr, "Failed to load gizmo arrow.obj\n");
         return;
     }

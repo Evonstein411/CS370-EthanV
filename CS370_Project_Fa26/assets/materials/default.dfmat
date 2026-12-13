@@ -1,0 +1,8 @@
+DESERTFOX_MATERIAL 1
+name default
+mode Phong
+color 1 1 1 1
+ambient 0.5 0.5 0.5 1
+diffuse 0.5 0.5 0.5 1
+specular 0.5 0.5 0.5 1
+shininess 25

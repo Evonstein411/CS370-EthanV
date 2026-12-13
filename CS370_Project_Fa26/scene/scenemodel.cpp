@@ -69,7 +69,7 @@ void SceneModel::create_default_scene() {
     const int cubeID = find_mesh("cube");
     const int sphereID = find_mesh("sphere");
     if (cubeID < 0 || sphereID < 0) {
-        fprintf(stderr, "Required models missing from ../assets/models\n");
+        fprintf(stderr, "Required meshes missing from %s\n", MESHES_DIR);
         return;
     }
 
