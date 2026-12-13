@@ -7,6 +7,9 @@
 
 #include "../scene/scenemodel.h"
 #include "rendering/renderer.h"
+#include <functional>
+#include <memory>
+#include "../content/materiallibrary.h"
 
 class EditorController {
 public:
@@ -40,6 +43,9 @@ public:
     bool assign_material(SceneNode* node, const AssetEntry& material);
     std::string create_scene();      // empties the active scene and saves it as a new file; returns its path
     std::string create_material();   // writes a new default .dfmat; returns its path
+    bool drop_asset_at_screen(const AssetEntry& asset, float x, float y);   // viewport drop, HUD coordinates
+    std::shared_ptr<Material> get_material(const std::string& path);
+    bool edit_material(Material& material, const std::function<void(MaterialAsset&)>& change);   // live + autosave
     void rescan_assets();
 
 private:

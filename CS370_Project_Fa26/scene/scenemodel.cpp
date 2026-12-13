@@ -3,7 +3,7 @@
 //
 #include "scenemodel.h"
 #include <algorithm>
-#include "rendering/materials.h"
+#include "content/materiallibrary.h"
 #include "rendering/geometry.h"
 #include "../nodes/scenenode.h"
 #include "nodes/meshcomponent.h"
@@ -75,10 +75,14 @@ void SceneModel::create_default_scene() {
         return;
     }
 
-    //lambda for building material meshes
-    auto add_material_mesh = [&](const std::string& name, GLuint mesh,
-                                 const vmath::vec3& pos, const vmath::vec3& scale, const vmath::vec3& rot,
-                                 const Material& mat, SceneNode* parent) {
+    MaterialLibrary& library = MaterialLibrary::instance();
+    const std::shared_ptr<Material> defaultMat = library.get_default();
+    std::shared_ptr<Material> floorMat = library.get("materials/floor.dfmat");
+    if (!floorMat) floorMat = defaultMat;
+
+    auto add_mesh = [&](const std::string& name, GLuint mesh,
+                        const vmath::vec3& pos, const vmath::vec3& scale, const vmath::vec3& rot,
+                        const std::shared_ptr<Material>& mat, SceneNode* parent) {
         auto node = std::make_unique<SceneNode>();
         node->name = name;
         node->position = pos;
@@ -87,10 +91,7 @@ void SceneModel::create_default_scene() {
 
         auto meshComp = std::make_unique<MeshComponent>();
         meshComp->mesh = mesh;
-        meshComp->appearance.mode = DrawMode::Material;
-        meshComp->appearance.material = mat;
-        meshComp->on_loaded();                 // builds the material index / UBO entry
-
+        meshComp->set_material(mat);
         node->add_component(std::move(meshComp));
         return scene->add_node(std::move(node), parent);
     };
@@ -98,13 +99,12 @@ void SceneModel::create_default_scene() {
     // empty grouping node: the room's floor and walls move together
     SceneNode* room = scene->add_root(std::make_unique<SceneNode>("room"));
 
-    add_material_mesh("sphere", sphereID, {0,0,0}, {2,2,2}, {0,0,0}, baseMaterial, nullptr);
-    add_material_mesh("floor",  cubeID,   {0,-3,0}, {50,2,50}, {0,0,0}, baseMaterial, room);
-    add_material_mesh("wall1",  cubeID,   {25,3,0}, {1,10,50}, {0,0,0}, baseMaterial, room);
-    add_material_mesh("wall2",  cubeID,   {-25,3,0}, {1,10,50}, {0,0,0}, baseMaterial, room);
-    add_material_mesh("wall3",  cubeID,   {0,3,25}, {50,10,1}, {0,0,0}, baseMaterial, room);
-    add_material_mesh("wall4",  cubeID,   {0,3,-25}, {50,10,1}, {0,0,0}, baseMaterial, room);
-
+    add_mesh("sphere", sphereID, {0,0,0}, {2,2,2}, {0,0,0}, defaultMat, nullptr);
+    add_mesh("floor",  cubeID,   {0,-3,0}, {50,2,50}, {0,0,0}, floorMat, room);
+    add_mesh("wall1",  cubeID,   {25,3,0}, {1,10,50}, {0,0,0}, defaultMat, room);
+    add_mesh("wall2",  cubeID,   {-25,3,0}, {1,10,50}, {0,0,0}, defaultMat, room);
+    add_mesh("wall3",  cubeID,   {0,3,25}, {50,10,1}, {0,0,0}, defaultMat, room);
+    add_mesh("wall4",  cubeID,   {0,3,-25}, {50,10,1}, {0,0,0}, defaultMat, room);
 }
 
 void SceneModel::clear() {

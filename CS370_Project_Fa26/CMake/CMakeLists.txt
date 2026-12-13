@@ -139,9 +139,7 @@ set(COMMON_FILES
         ../app/desertfox.h
         ../nodes/scenenode.cpp
         ../nodes/component.h
-        ../nodes/appearance.h
         ../nodes/meshcomponent.cpp
-        ../nodes/appearance.cpp
         ../kitUI/widget.cpp
         ../kitUI/hud.cpp
         ../kitUI/button.cpp
@@ -171,6 +169,12 @@ set(COMMON_FILES
         ../content/assetdatabase.cpp
         ../content/materialasset.h
         ../content/materialasset.cpp
+        ../content/materiallibrary.h
+        ../content/materiallibrary.cpp
+        ../rendering/materialshaders.h
+        ../rendering/materialshaders.cpp
+        ../rendering/materialrenderer.h
+        ../rendering/materialrenderer.cpp
         ../kitUI/spacer.cpp
         ../kitUI/spacer.h
         ../kitUI/tile.cpp
@@ -309,7 +313,8 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/scenenode.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/transformmath.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/meshcomponent.cpp
-            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/appearance.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/materialasset.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/materiallibrary.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lightcomponent.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/stbimpl.cpp
             ${CMAKE_SOURCE_DIR}/common/textureutils.cpp
@@ -326,7 +331,10 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../content/assettype.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../content/assetdatabase.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../content/materialasset.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/materiallibrary.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/materialshaders.cpp
     )
     target_compile_features(DesertFoxAssetTests PRIVATE cxx_std_17)
+    target_compile_definitions(DesertFoxAssetTests PRIVATE SHADER_TEST_BIN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../bin")
     target_include_directories(DesertFoxAssetTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 endif()

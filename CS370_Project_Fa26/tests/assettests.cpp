@@ -9,6 +9,10 @@
 
 #include "../content/assetdatabase.h"
 #include "../content/materialasset.h"
+#include "../content/materiallibrary.h"
+#include "../content/assetpaths.h"
+#include "../rendering/materialshaders.h"
+#include <algorithm>
 
 namespace fs = std::filesystem;
 
@@ -79,22 +83,84 @@ int main() {
     m.color = vmath::vec4(1.0f, 0.5f, 0.25f, 1.0f);
     m.diffuse = vmath::vec4(0.9f, 0.7f, 0.1f, 1.0f);
     m.shininess = 64.0f;
-    m.textures = {"brick", "carpet"};
-    m.extraFields = {{"wrap", "repeat mirrored"}};
+    m.unlit = true;
+    m.layers = {TextureLayer{"textures/brick.JPEG", LayerBlend::Mix, 1.0f, TextureWrap::Repeat},
+                TextureLayer{"textures/sub dir/carpet tile.jpg", LayerBlend::Multiply, 0.5f, TextureWrap::Mirrored}};
+    m.normalMap = "textures/golfnormal.png";
+    m.normalWrap = TextureWrap::Clamp;
+    m.extraFields = {{"futurekey", "some value"}};
     const std::string matPath = (root / "materials" / "roundtrip.dfmat").string();
     check(m.save(matPath), "save .dfmat");
     MaterialAsset back;
     check(back.load(matPath), "load .dfmat");
     check(back.name == m.name && back.mode == m.mode && same(back.color, m.color) &&
           same(back.diffuse, m.diffuse) && back.shininess == m.shininess, "fields round trip");
-    check(back.textures == m.textures, "texture slots round trip in order");
-    check(back.extraFields.size() == 1 && back.extraFields[0].first == "wrap" &&
-          back.extraFields[0].second == "repeat mirrored", "unknown keys preserved");
+    check(back.unlit == m.unlit, "unlit flag round trips");
+    check(back.layers == m.layers, "texture layers round trip in order (blend, factor, wrap, path with spaces)");
+    check(back.normalMap == m.normalMap && back.normalWrap == m.normalWrap, "normal map and its wrap round trip");
+    check(back.extraFields.size() == 1 && back.extraFields[0].first == "futurekey" &&
+          back.extraFields[0].second == "some value", "unknown keys preserved");
+    {
+        std::ostringstream text;
+        m.write_to(text);
+        check(text.str().rfind("DESERTFOX_MATERIAL 2\n", 0) == 0, "writes format version 2");
+        std::istringstream v1("DESERTFOX_MATERIAL 1\nname old\nmode Phong\nshininess 12\n");
+        MaterialAsset old;
+        check(old.read_from(v1) && old.name == "old" && old.shininess == 12.0f, "still reads v1 files");
+    }
+
     std::istringstream bad("NOT_A_MATERIAL\n");
     check(!MaterialAsset{}.read_from(bad), "rejects a file without the header");
 
     db.scan();
     check(db.find("materials/roundtrip.dfmat") != nullptr, "rescan picks up the new material");
+
+    // 4. material library: one shared instance per path, edits seen by every user
+    {
+        MaterialLibrary& library = MaterialLibrary::instance();
+        library.set_root(root.string());
+        auto a = library.get("materials/roundtrip.dfmat");
+        auto b = library.get((root / "materials" / "roundtrip.dfmat").string());
+        check(a && a == b, "same path (relative or full) gives the same Material instance");
+        check(library.cached_count() == 1, "cache holds one entry");
+        const unsigned rev = a ? a->revision : 0;
+        if (a && b) {
+            a->data.color = vmath::vec4(0.1f, 0.2f, 0.3f, 1.0f);
+            a->mark_changed();
+            check(same(b->data.color, a->data.color) && b->revision == rev + 1, "edit visible through every handle");
+            check(library.save(*a), "save shared material");
+            MaterialAsset reread;
+            check(reread.load((root / "materials" / "roundtrip.dfmat").string()) && same(reread.color, a->data.color),
+                  "saved edit is on disk");
+        }
+        check(library.get("materials/missing.dfmat") == nullptr, "missing material gives nullptr");
+        check(library.get_default() != nullptr, "default material always available (built-in fallback)");
+        MaterialAsset fresh;
+        fresh.name = "fresh";
+        auto created = library.create("materials/fresh.dfmat", fresh);
+        check(created && library.get("materials/fresh.dfmat") == created, "create caches the new material");
+        const auto files = library.list_material_files();
+        check(std::find(files.begin(), files.end(), "materials/fresh.dfmat") != files.end(), "list_material_files sees it");
+        library.set_root(ASSETS_ROOT);
+    }
+
+    // 5. mode -> shader table: one row per mode, files exist relative to bin/
+    {
+        const auto& table = material_shader_table();
+        check(table.size() == material_mode_names().size(), "one shader row per material mode");
+        bool allFound = true, filesExist = true;
+        for (size_t i = 0; i < material_mode_names().size(); ++i) {
+            const MaterialMode mode = static_cast<MaterialMode>(i);
+            const MaterialShaderInfo* info = find_material_shader(mode);
+            if (!info || info->mode != mode || material_shader_index(mode) < 0) { allFound = false; continue; }
+            const fs::path bin = fs::path(SHADER_TEST_BIN_DIR);
+            if (!fs::exists(bin / info->vertexShader) || !fs::exists(bin / info->fragmentShader)) filesExist = false;
+        }
+        check(allFound, "every mode has a shader row");
+        check(filesExist, "shader files for every mode exist relative to bin/");
+        check(std::string(find_material_shader(MaterialMode::Texture)->fragmentShader).find("objectPhongTex") != std::string::npos,
+              "Texture mode uses the lit objectPhongTex shader");
+    }
 
     fs::remove_all(root);
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");

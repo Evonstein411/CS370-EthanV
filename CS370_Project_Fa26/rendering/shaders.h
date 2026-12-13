@@ -12,30 +12,7 @@ inline GLuint colorProjMatLoc;
 inline GLuint colorCamMatLoc;
 inline GLuint colorModelMatLoc;
 
-// Light shader program references
-inline GLuint lightingProgram;
-inline GLuint lightingVPos;
-inline GLuint lightingVNorm;
-inline GLuint lightingCameraMatLoc;
-inline GLuint lightingModelMatLoc;
-inline GLuint lightingProjMatLoc;
-inline GLuint lightingNormMatLoc;
-inline GLuint lightingLightsBlockIdx;
-inline GLuint lightingMaterialsBlockIdx;
-inline GLuint lightingMaterialLoc;
-inline GLuint lightingNumLightsLoc;
-inline GLuint lightingLightOnLoc;
-inline GLuint lightingEyeLoc;
 
-// Object Texture shader program references
-inline GLuint textureProgram;
-inline GLuint textureVPos;
-inline GLuint textureVTex;
-inline GLuint textureProjMatLoc;
-inline GLuint textureCameraMatLoc;
-inline GLuint textureModelMatLoc;
-inline GLuint textureUvScaleLoc;
-inline GLuint textureUvOffsetLoc;
 
 //HUD Texture shader program
 inline GLuint hudProgram;
@@ -68,12 +45,8 @@ inline auto colorVertexShader = "../../common/shaders/color.vert";
 inline auto *colorFragShader = "../../common/shaders/color.frag";
 
 // Lighting shader files
-inline auto *lightingVertexShader = "../../common/shaders/Phonglighting.vert";
-inline  auto *lightingFragShader = "../../common/shaders/Phonglighting.frag";
 
 // Texture shader files
-inline auto  *textureVertexShader = "../../CS370_Project_Fa26/shaders/objectTexture.vert";
-inline auto  *textureFragShader = "../../CS370_Project_Fa26/shaders/objectTexture.frag";
 
 //HUD shader files
 inline auto  *hudVertexShader = "../../CS370_Project_Fa26/shaders/hudTexture.vert";
@@ -99,31 +72,7 @@ inline void build_shaders() {
     colorModelMatLoc = glGetUniformLocation(colorProgram, "model_matrix");
 
    // Load light shader
-    ShaderInfo lighting_shaders[] = { {GL_VERTEX_SHADER, lightingVertexShader},{GL_FRAGMENT_SHADER, lightingFragShader},{GL_NONE, nullptr} };
-    lightingProgram = LoadShaders(lighting_shaders);
-    lightingVPos = glGetAttribLocation(lightingProgram, "vPosition");
-    lightingVNorm = glGetAttribLocation(lightingProgram, "vNormal");
-    lightingProjMatLoc = glGetUniformLocation(lightingProgram, "proj_matrix");
-    lightingCameraMatLoc = glGetUniformLocation(lightingProgram, "camera_matrix");
-    lightingNormMatLoc = glGetUniformLocation(lightingProgram, "normal_matrix");
-    lightingModelMatLoc = glGetUniformLocation(lightingProgram, "model_matrix");
-    lightingLightsBlockIdx = glGetUniformBlockIndex(lightingProgram, "LightBuffer");
-    lightingMaterialsBlockIdx = glGetUniformBlockIndex(lightingProgram, "MaterialBuffer");
-    lightingMaterialLoc = glGetUniformLocation(lightingProgram, "Material");
-    lightingNumLightsLoc = glGetUniformLocation(lightingProgram, "NumLights");
-    lightingLightOnLoc = glGetUniformLocation(lightingProgram, "LightOn");
-    lightingEyeLoc = glGetUniformLocation(lightingProgram, "EyePosition");
 
-    // Load object texture shaders
-    ShaderInfo texture_shaders[] = { {GL_VERTEX_SHADER, textureVertexShader},{GL_FRAGMENT_SHADER, textureFragShader},{GL_NONE, nullptr} };
-    textureProgram = LoadShaders(texture_shaders);
-    textureVPos = glGetAttribLocation(textureProgram, "vPosition");
-    textureVTex = glGetAttribLocation(textureProgram, "vTexCoord");
-    textureProjMatLoc = glGetUniformLocation(textureProgram, "proj_matrix");
-    textureCameraMatLoc = glGetUniformLocation(textureProgram, "camera_matrix");
-    textureModelMatLoc = glGetUniformLocation(textureProgram, "model_matrix");
-	textureUvScaleLoc = glGetUniformLocation(textureProgram, "uvScale");
-	textureUvOffsetLoc = glGetUniformLocation(textureProgram, "uvOffset");
 
 	// Load hud texture shaders
 	ShaderInfo hud_shaders[] = { {GL_VERTEX_SHADER, hudVertexShader},{GL_FRAGMENT_SHADER, hudFragShader},{GL_NONE, nullptr} };
@@ -169,8 +118,6 @@ inline void build_shaders() {
 	glUseProgram(hudProgram);
 	glUniform1i(glGetUniformLocation(hudProgram, "tex"), 0);
 
-	glUseProgram(textureProgram);
-	glUniform1i(glGetUniformLocation(textureProgram, "tex"), 0);
 
 }
 

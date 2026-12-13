@@ -1,6 +1,7 @@
-DESERTFOX_MATERIAL 1
+DESERTFOX_MATERIAL 2
 name default
 mode Phong
+unlit 0
 color 1 1 1 1
 ambient 0.5 0.5 0.5 1
 diffuse 0.5 0.5 0.5 1

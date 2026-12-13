@@ -19,10 +19,10 @@ Renderer::Renderer(SceneModel& model){}
 void Renderer::initialize(int width, int height) {
     // Create geometry buffers
     build_geometry();
-    build_materials();
     build_lights();
     build_textures();
     build_shaders();
+    materialRenderer.initialize();
     create_outline_fbo(width, height);
 
 
@@ -45,9 +45,6 @@ void Renderer::render(SceneModel& model, int width, int height) {
     //get camera setup
     Camera& camera = model.get_active_camera();
     camera.update_matrices(width, height);
-
-    //rebuild materials
-    build_dynamic_materials();
 
     //objects/scene
     draw_scene(model);
@@ -74,22 +71,13 @@ void Renderer::draw_scene(SceneModel& model) {
 
 }
 
-void Renderer::draw_mesh(const MeshComponent* mesh, const mat4& modelMatrix, Camera camera) {
-    if (!mesh || mesh->mesh == static_cast<GLuint>(-1)) return;
+void Renderer::draw_mesh(const MeshComponent* mesh, const mat4& modelMatrix, const Camera& camera) {
+    if (!mesh || mesh->mesh == NO_MESH || !mesh->material) return;
+    materialRenderer.draw(mesh->mesh, *mesh->material, modelMatrix, camera);
+}
 
-    switch (mesh->appearance.mode) {
-        case DrawMode::SolidColor:
-            draw_color_object(mesh->mesh, mesh->appearance.colorBuffer, camera, modelMatrix);
-            break;
-        case DrawMode::Material:
-            draw_mat_object(mesh->mesh, mesh->appearance.materialIndex, camera, modelMatrix);
-            break;
-        case DrawMode::Texture:
-            draw_tex_object(mesh->mesh, mesh->appearance.texture, camera, modelMatrix);
-            break;
-        default:
-            break;
-    }
+void Renderer::forget_textures() {
+    materialRenderer.forget_textures();
 }
 
 void Renderer::create_outline_fbo(const int width, const int height) {

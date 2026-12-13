@@ -1,97 +1,74 @@
-DESERTFOX_SCENE 2
+DESERTFOX_SCENE 3
 NODE
-name sphere
-position 0 0 0
-rotation 0 0 0
-scale 2 2 2
-enabled 1
-COMPONENT Mesh
-mesh sphere
-drawMode 2
-ambient 0.5 0.5 0.5 1
-diffuse 0.5 0.5 0.5 1
-specular 0.5 0.5 0.5 1
-shininess 25
-END_COMPONENT
-children 0
+  name room
+  position 0 0 0
+  rotation 0 0 0
+  scale 1 1 1
+  enabled 1
+  NODE
+    name floor
+    position 0 -3 0
+    rotation 0 0 0
+    scale 50 2 50
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/floor.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name wall1
+    position 25 3 0
+    rotation 0 0 0
+    scale 1 10 50
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/default.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name wall2
+    position -25 3 0
+    rotation 0 0 0
+    scale 1 10 50
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/default.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name wall3
+    position 0 3 25
+    rotation 0 0 0
+    scale 50 10 1
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/default.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name wall4
+    position 0 3 -25
+    rotation 0 0 0
+    scale 50 10 1
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/default.dfmat
+    END_COMPONENT
+  END
 END
 NODE
-name floor
-position 0 -3 0
-rotation 0 0 0
-scale 50 2 50
-enabled 1
-COMPONENT Mesh
-mesh cube
-drawMode 2
-ambient 0.5 0.5 0.5 1
-diffuse 0.5 0.5 0.5 1
-specular 0.5 0.5 0.5 1
-shininess 25
-END_COMPONENT
-children 0
-END
-NODE
-name wall1
-position 25 3 0
-rotation 0 0 0
-scale 1 10 50
-enabled 1
-COMPONENT Mesh
-mesh cube
-drawMode 2
-ambient 0.5 0.5 0.5 1
-diffuse 0.5 0.5 0.5 1
-specular 0.5 0.5 0.5 1
-shininess 25
-END_COMPONENT
-children 0
-END
-NODE
-name wall2
-position -25 3 0
-rotation 0 0 0
-scale 1 10 50
-enabled 1
-COMPONENT Mesh
-mesh cube
-drawMode 2
-ambient 0.5 0.5 0.5 1
-diffuse 0.5 0.5 0.5 1
-specular 0.5 0.5 0.5 1
-shininess 25
-END_COMPONENT
-children 0
-END
-NODE
-name wall3
-position 0 3 25
-rotation 0 0 0
-scale 50 10 1
-enabled 1
-COMPONENT Mesh
-mesh cube
-drawMode 2
-ambient 0.5 0.5 0.5 1
-diffuse 0.5 0.5 0.5 1
-specular 0.5 0.5 0.5 1
-shininess 25
-END_COMPONENT
-children 0
-END
-NODE
-name wall4
-position 0 3 -25
-rotation 0 0 0
-scale 50 10 1
-enabled 1
-COMPONENT Mesh
-mesh cube
-drawMode 2
-ambient 0.5 0.5 0.5 1
-diffuse 0.5 0.5 0.5 1
-specular 0.5 0.5 0.5 1
-shininess 25
-END_COMPONENT
-children 0
+  name sphere
+  position 0 0 0
+  rotation 0 0 0
+  scale 2 2 2
+  enabled 1
+  COMPONENT Mesh
+  mesh sphere
+  material materials/default.dfmat
+  END_COMPONENT
 END

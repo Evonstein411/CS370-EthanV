@@ -11,7 +11,7 @@
 #include "../content/materialasset.h"
 #include "../rendering/geometry.h"
 #include "../rendering/textures.h"
-#include "../rendering/materials.h"
+#include "../content/materiallibrary.h"
 #include <filesystem>
 #include <functional>
 
@@ -334,9 +334,7 @@ SceneNode* EditorController::create_mesh_node(const AssetEntry& mesh, SceneNode*
     auto node = std::make_unique<SceneNode>(mesh.name);
     auto meshComp = std::make_unique<MeshComponent>();
     meshComp->mesh = static_cast<GLuint>(meshIndex);
-    meshComp->appearance.mode = DrawMode::Material;
-    meshComp->appearance.material = baseMaterial;
-    meshComp->on_loaded();
+    meshComp->set_material(MaterialLibrary::instance().get_default());
     node->add_component(std::move(meshComp));
 
     SceneNode* added = model.add_node(std::move(node), parent);
@@ -348,53 +346,63 @@ SceneNode* EditorController::create_mesh_node(const AssetEntry& mesh, SceneNode*
     return added;
 }
 
+// Dropping a texture never edits a shared material behind the user's back: the node gets the
+// material named after the texture (materials/<texture>.dfmat), created on first use as a lit
+// Texture material whose base layer is that texture.
 bool EditorController::assign_texture(SceneNode* node, const AssetEntry& texture) {
     if (!node || texture.type != AssetType::Texture) return false;
     auto* meshComp = node->get_component<MeshComponent>();
     if (!meshComp) return false;
-    if (load_texture_file(texture.path) < 0) return false;
-    meshComp->appearance.mode = DrawMode::Texture;
-    meshComp->appearance.textureName = texture.name;
-    meshComp->on_loaded();
+
+    MaterialLibrary& library = MaterialLibrary::instance();
+    const std::string stem = std::filesystem::path(texture.name).stem().string();
+    const std::string relPath = std::string("materials/") + stem + ".dfmat";
+    std::shared_ptr<Material> material;
+    if (std::filesystem::exists(library.to_full(relPath))) material = library.get(relPath);
+    if (!material) {
+        MaterialAsset data;
+        data.name = stem;
+        data.mode = MaterialMode::Texture;
+        data.layers.push_back(TextureLayer{library.to_relative(texture.path), LayerBlend::Mix, 1.0f, TextureWrap::Repeat});
+        material = library.create(relPath, data);
+        rescan_assets();
+    }
+    if (!material) return false;
+    meshComp->set_material(material);
     return true;
 }
 
-// Phase 2 stop-gap: copies the .dfmat values into the node's Appearance. Phase 3 replaces
-// Appearance with a shared Material reference, so editing the asset will update every user.
 bool EditorController::assign_material(SceneNode* node, const AssetEntry& material) {
     if (!node || material.type != AssetType::Material) return false;
     auto* meshComp = node->get_component<MeshComponent>();
     if (!meshComp) return false;
-    MaterialAsset mat;
-    if (!mat.load(material.path)) return false;
-
-    Appearance& look = meshComp->appearance;
-    switch (mat.mode) {
-        case MaterialMode::SolidColor:
-            look.mode = DrawMode::SolidColor;
-            look.color = mat.color;
-            break;
-        case MaterialMode::Phong:
-            look.mode = DrawMode::Material;
-            for (int i = 0; i < 4; ++i) {
-                look.material.ambient[i]  = mat.ambient[i];
-                look.material.diffuse[i]  = mat.diffuse[i];
-                look.material.specular[i] = mat.specular[i];
-            }
-            look.material.shininess = mat.shininess;
-            break;
-        case MaterialMode::Texture: {
-            if (mat.textures.empty()) return false;
-            for (const AssetEntry* tex : model.get_assets().all_of_type(AssetType::Texture))
-                if (tex->name == mat.textures.front())
-                    load_texture_file(tex->path);
-            look.mode = DrawMode::Texture;
-            look.textureName = mat.textures.front();
-            break;
-        }
-    }
-    meshComp->on_loaded();
+    std::shared_ptr<Material> shared = MaterialLibrary::instance().get(material.path);
+    if (!shared) return false;
+    meshComp->set_material(shared);
     return true;
+}
+
+bool EditorController::drop_asset_at_screen(const AssetEntry& asset, float x, float y) {
+    // meshes dropped in the viewport become new top-level nodes; textures/materials go to the picked object
+    if (asset.type == AssetType::Mesh || asset.type == AssetType::Scene)
+        return drop_asset_on_node(asset, nullptr);
+    const HitResult hit = view.pick(model, x, HUD::instance().get_screen_height() - y);
+    if (!hit.node) return false;
+    if (!drop_asset_on_node(asset, hit.node)) return false;
+    select_node(hit.node);
+    return true;
+}
+
+std::shared_ptr<Material> EditorController::get_material(const std::string& path) {
+    return MaterialLibrary::instance().get(path);
+}
+
+// Every committed edit applies live (all users share the instance) and is saved straight to
+// the .dfmat, so there is no separate Save step.
+bool EditorController::edit_material(Material& material, const std::function<void(MaterialAsset&)>& change) {
+    change(material.data);
+    material.mark_changed();
+    return MaterialLibrary::instance().save(material);
 }
 
 std::string EditorController::create_scene() {
@@ -412,13 +420,15 @@ std::string EditorController::create_scene() {
 std::string EditorController::create_material() {
     const std::string path = model.get_assets().unique_path("materials", "material", ".dfmat");
     std::filesystem::create_directories(std::filesystem::path(path).parent_path());
-    MaterialAsset mat;
-    mat.name = std::filesystem::path(path).stem().string();
-    if (!mat.save(path)) return {};
+    MaterialAsset data;   // full v2 file: every field written, Phong by default
+    data.name = std::filesystem::path(path).stem().string();
+    MaterialLibrary& library = MaterialLibrary::instance();
+    if (!library.create(library.to_relative(path), data)) return {};
     rescan_assets();
     return path;
 }
 
 void EditorController::rescan_assets() {
     model.get_assets().scan();
+    view.forget_textures();
 }

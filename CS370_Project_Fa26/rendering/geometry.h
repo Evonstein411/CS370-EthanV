@@ -6,8 +6,10 @@
 #include <filesystem>
 #include <array>
 #include <cstdio>
+#include "../common/GLFWutils.h"
 #include "../common/objloader.h"
 #include "../content/assetpaths.h"
+#include "../common/tangentspace.h"
 #include <vector>
 
 
@@ -161,6 +163,19 @@ inline int load_model(const char * filename, const std::string& displayName) {
 
     glBindBuffer(GL_ARRAY_BUFFER, bufs[TexBuffer]);
     glBufferData(GL_ARRAY_BUFFER,sizeof(GLfloat) * texCoords * uvCoords.size(),uvCoords.data(),GL_STATIC_DRAW);
+
+    // tangent basis for normal mapping (Texture materials)
+    std::vector<vmath::vec3> tangents, bitangents;
+    if (uvCoords.size() == vertices.size() && normals.size() == vertices.size())
+        computeTangentBasis(vertices, uvCoords, normals, tangents, bitangents);
+    if (tangents.size() != vertices.size()) {
+        tangents.assign(vertices.size(), vmath::vec3(1.0f, 0.0f, 0.0f));
+        bitangents.assign(vertices.size(), vmath::vec3(0.0f, 1.0f, 0.0f));
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, bufs[TangBuffer]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * 3 * tangents.size(), tangents.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, bufs[BiTangBuffer]);
+    glBufferData(GL_ARRAY_BUFFER, sizeof(GLfloat) * 3 * bitangents.size(), bitangents.data(), GL_STATIC_DRAW);
 
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindVertexArray(0);

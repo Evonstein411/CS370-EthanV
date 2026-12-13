@@ -11,6 +11,9 @@
 
 #include "../scene/scene.h"
 #include "../nodes/scenenode.h"
+#include "../nodes/meshcomponent.h"
+#include "../content/materiallibrary.h"
+#include "../content/assetpaths.h"
 
 namespace {
     int failures = 0;
@@ -127,6 +130,61 @@ int main() {
         scene.selected = scene.find_by_name("grandchild");
         scene.remove_node(scene.find_by_name("parent node"));
         check(scene.node_count() == 1 && scene.selected == nullptr, "deleting a subtree frees it and clears selection inside it");
+    }
+
+
+    // shared materials: mesh components hold the library's instance and scenes save its path
+    {
+        namespace fs = std::filesystem;
+        const fs::path root = fs::temp_directory_path() / "desertfox_material_scene_test";
+        fs::remove_all(root);
+        fs::create_directories(root / "materials");
+        MaterialLibrary& library = MaterialLibrary::instance();
+        library.set_root(root.string());
+        MaterialAsset red;
+        red.name = "red paint";
+        red.mode = MaterialMode::SolidColor;
+        red.color = vmath::vec4(1.0f, 0.0f, 0.0f, 1.0f);
+        auto created = library.create("materials/red paint.dfmat", red);
+
+        Scene scene;
+        SceneNode* a = add(scene, nullptr, "a", {0, 0, 0});
+        SceneNode* b = add(scene, nullptr, "b", {1, 0, 0});
+        for (SceneNode* n : {a, b}) {
+            auto mesh = std::make_unique<MeshComponent>();
+            mesh->set_material(library.get("materials/red paint.dfmat"));
+            n->add_component(std::move(mesh));
+        }
+        auto* ma = a->get_component<MeshComponent>();
+        auto* mb = b->get_component<MeshComponent>();
+        check(created && ma->material == mb->material && ma->material == created, "two nodes share one Material instance");
+        ma->material->data.color = vmath::vec4(0.0f, 1.0f, 0.0f, 1.0f);
+        ma->material->mark_changed();
+        check(mb->material->data.color[1] == 1.0f, "editing through one node changes the other");
+
+        std::stringstream file;
+        scene.write_to(file);
+        check(file.str().find("material materials/red paint.dfmat") != std::string::npos, "scene file stores the material path");
+        Scene loaded;
+        check(loaded.read_from(file), "scene with materials reloads");
+        const SceneNode* la = loaded.find_by_name("a");
+        const SceneNode* lb = loaded.find_by_name("b");
+        const auto* lma = la ? la->get_component<MeshComponent>() : nullptr;
+        const auto* lmb = lb ? lb->get_component<MeshComponent>() : nullptr;
+        check(lma && lmb && lma->material && lma->material->relativePath == "materials/red paint.dfmat",
+              "material path survives save/load (with a space)");
+        check(lma && lmb && lma->material == lmb->material && lma->material == created,
+              "reloaded nodes point at the same cached instance");
+
+        std::stringstream legacy("DESERTFOX_SCENE 2\nNODE\nname old\nposition 0 0 0\nrotation 0 0 0\nscale 1 1 1\n"
+                                 "COMPONENT Mesh\nmesh none\ndrawMode 2\nshininess 25\nEND_COMPONENT\nchildren 0\nEND\n");
+        Scene old;
+        const SceneNode* on = old.read_from(legacy) ? old.find_by_name("old") : nullptr;
+        const auto* om = on ? on->get_component<MeshComponent>() : nullptr;
+        check(om && om->material != nullptr, "pre-material scenes load with the default material");
+
+        library.set_root(ASSETS_ROOT);
+        fs::remove_all(root);
     }
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
