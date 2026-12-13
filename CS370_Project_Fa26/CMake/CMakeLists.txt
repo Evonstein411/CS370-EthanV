@@ -164,6 +164,8 @@ set(COMMON_FILES
         ../nodes/lightcomponent.cpp
         ../nodes/transformmath.cpp
         ../nodes/transformmath.h
+        ../kitUI/spacer.cpp
+        ../kitUI/spacer.h
         ../editor/editorexposed.h
 
 

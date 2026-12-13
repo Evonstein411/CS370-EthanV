@@ -11,6 +11,7 @@
 #include "dropdown.h"
 #include "scrollpanel.h"
 #include "filebrowser.h"
+#include "spacer.h"
 
 
 #endif //KITUI_WIDGETS_H

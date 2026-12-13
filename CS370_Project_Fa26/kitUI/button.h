@@ -13,6 +13,7 @@ struct Button : Widget {
     std::function<void()> on_press;
     vmath::vec4 color = HUD_BUTTON;
     vmath::vec4 highlightedColor = HUD_HIGHLIGHTED;
+    vmath::vec4 textColor = TEXT_COLOR;
     bool enabled = true;
 
     Button(float w, float h, std::string label = "");
@@ -22,6 +23,7 @@ struct Button : Widget {
 
     void draw_self(const RenderContext& ctx) override;
     void on_click(float mx, float my) override;
+    std::string drag_label() const override { return label; }
 };
 
 #endif // CS370_FA26_BUTTON_H

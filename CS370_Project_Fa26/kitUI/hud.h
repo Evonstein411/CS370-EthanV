@@ -22,6 +22,8 @@ public:
     bool key(int key, int action);
 
     void clear_focus();
+    bool is_dragging() const { return dragging; }
+    Widget* get_drag_source() const { return dragging ? dragSource : nullptr; }
     void set_screen_size(int w, int h);
     int get_screen_width();
     int get_screen_height();
@@ -41,6 +43,19 @@ private:
     Widget* focused = nullptr;
     bool handlingEvent = false;
     int eventDepth = 0;
+
+    // drag and drop
+    static constexpr float DRAG_THRESHOLD = 6.0f;
+    Widget* dragSource = nullptr;
+    Widget* dropTarget = nullptr;
+    bool dragging = false;
+    float pressX = 0.0f, pressY = 0.0f;
+    float mouseX = 0.0f, mouseY = 0.0f;
+
+    Widget* find_drop_target(float mx, float my);
+    void set_drop_target(Widget* target);
+    void end_drag();
+    void draw_drag_ghost(const RenderContext& ctx) const;
 
     Widget* find_topmost(Widget* w, float mx, float my);
     Widget* find_topmost_widget(float mx, float my);

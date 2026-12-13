@@ -34,6 +34,8 @@ void HUD::destroy_widget(Widget* w) {
     if (focused == w)  focused = nullptr;
     if (hovered == w)  hovered = nullptr;
     if (captured == w) captured = nullptr;
+    if (dropTarget == w) dropTarget = nullptr;
+    if (dragSource == w) { dragSource = nullptr; dragging = false; }
 
     std::vector<Widget*> kids = w->children;   // snapshot
     for (Widget* c : kids)
@@ -76,6 +78,9 @@ void HUD::draw() {
     //draw
     for (Widget* w : topLevel)
         w->draw(ctx);
+
+    if (dragging && dragSource)
+        draw_drag_ghost(ctx);
 
     //restore GL state
     end_hud_pass();
@@ -148,12 +153,29 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
 
         if (hit) {
             hit->on_click(mx, my);
-            hit->grab();
-            captured = hit;
+            // on_click may have destroyed the widget (e.g. a rebuild)
+            if (!hit->pendingDelete) {
+                hit->grab();
+                captured = hit;
+                if (hit->draggable) {
+                    dragSource = hit;
+                    pressX = mx;
+                    pressY = my;
+                }
+            }
             consumed = true;
         }
     }
     else if (action == GLFW_RELEASE && button == GLFW_MOUSE_BUTTON_LEFT) {
+        if (dragging && dragSource) {
+            Widget* source = dragSource;
+            Widget* target = find_drop_target(mx, my);
+            set_drop_target(nullptr);
+            if (target)
+                target->on_drop(source);   // may destroy widgets; destroy_widget clears our pointers
+            consumed = true;
+        }
+        end_drag();
         if (captured) {
             captured->on_release();
             captured = nullptr;
@@ -166,7 +188,17 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
 }
 
 bool HUD::cursor(float mx, float my) {
+    mouseX = mx;
+    mouseY = my;
     Widget* hit = find_topmost_widget(mx, my);
+
+    if (dragSource && !dragging) {
+        const float dx = mx - pressX, dy = my - pressY;
+        if (dx * dx + dy * dy >= DRAG_THRESHOLD * DRAG_THRESHOLD)
+            dragging = true;
+    }
+    if (dragging && dragSource)
+        set_drop_target(find_drop_target(mx, my));
 
     if (hovered && hovered != hit)
         hovered->hovered = false;
@@ -206,3 +238,37 @@ void HUD::clear_focus() {
     focused = nullptr;
 }
 
+
+Widget* HUD::find_drop_target(float mx, float my) {
+    if (!dragSource) return nullptr;
+    for (Widget* w = find_topmost_widget(mx, my); w; w = w->parent) {
+        if (w == dragSource) return nullptr;   // dropped back on itself: cancel
+        if (!w->pendingDelete && w->accepts_drop(dragSource)) return w;
+    }
+    return nullptr;
+}
+
+void HUD::set_drop_target(Widget* target) {
+    if (dropTarget == target) return;
+    if (dropTarget) dropTarget->dropHovered = false;
+    dropTarget = target;
+    if (dropTarget) dropTarget->dropHovered = true;
+}
+
+void HUD::end_drag() {
+    set_drop_target(nullptr);
+    dragSource = nullptr;
+    dragging = false;
+}
+
+void HUD::draw_drag_ghost(const RenderContext& ctx) const {
+    const std::string text = dragSource->drag_label();
+    if (text.empty()) return;
+    const float size = HUD_FONT * 0.75f;
+    const float gw = ctx.text_width(text, size) + HUD_PAD_X * 2.0f;
+    const float gh = size + HUD_PAD_Y * 2.0f;
+    const float gx = mouseX + 14.0f, gy = mouseY + 10.0f;
+    const vmath::vec4 ghostColor(HUD_ACCENT[0], HUD_ACCENT[1], HUD_ACCENT[2], 0.75f);
+    ctx.draw_solid_quad(ghostColor, vmath::translate(gx, gy, 0.0f) * vmath::scale(gw, gh, 1.0f));
+    ctx.draw_string(text, gx + HUD_PAD_X, gy + HUD_PAD_Y, size);
+}

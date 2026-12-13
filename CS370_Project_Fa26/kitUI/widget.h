@@ -3,6 +3,7 @@
 
 #include <vector>
 #include <functional>
+#include <string>
 
 #include "rendercontext.h"
 
@@ -27,6 +28,13 @@ struct Widget {
     std::function<void(float, float)> on_drag_callback;
     std::function<void()> on_release_callback;
 
+    // Drag and drop (driven by HUD). A draggable widget starts a drag once the mouse moves past
+    // HUD's threshold while pressed; on release HUD offers it to the widget under the cursor,
+    // walking up the parents until one accepts. on_drop_callback returns true when it took the drop.
+    bool draggable = false;
+    bool dropHovered = false;   // set by HUD while a drag hovers an accepting target
+    std::function<bool(Widget* source)> on_drop_callback;
+
     std::vector<Widget*> children;
     Widget* parent = nullptr;
 
@@ -50,6 +58,10 @@ struct Widget {
     virtual void on_hover(float mx, float my) {}
 
     virtual bool hit(float mx, float my) const;
+
+    virtual bool accepts_drop(Widget* source) const { return static_cast<bool>(on_drop_callback); }
+    virtual bool on_drop(Widget* source) { return on_drop_callback && on_drop_callback(source); }
+    virtual std::string drag_label() const { return ""; }
 
     void mark_for_delete();
     virtual void on_drag(float mx, float my);

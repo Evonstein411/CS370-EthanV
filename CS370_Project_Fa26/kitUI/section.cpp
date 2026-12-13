@@ -78,8 +78,10 @@ void Section::on_click(float /*mx*/, float /*my*/) {
 
 void Section::clear_content() {
     if (!content) return;
+    // destroy_widget clears focus/hover/capture, frees nested children (e.g. dropdown popups)
+    // and defers the delete while an event that may belong to one of these widgets is running
     for (auto& cell : content->cells)
-        delete cell.widget;
+        HUD::instance().destroy_widget(cell.widget);
     content->cells.clear();
     content->children.clear();
 }
