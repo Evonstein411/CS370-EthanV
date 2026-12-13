@@ -244,6 +244,12 @@ int main() {
               near(d.direction[2], -0.358f, 0.01f), "directional uses the node's forward axis (default fill direction)");
         check(packed.shadows.size() == 1 && d.shadowIndex == 0 && packed.lights[2].shadowIndex == -1,
               "shadow slot only for the directional caster, none for the point light");
+        {
+            // the scene origin must land inside the directional shadow map's depth range
+            const vmath::mat4& m = packed.shadows[0].lightSpace;
+            const float z = m[3][2], w = m[3][3];
+            check(w != 0.0f && z / w > -1.0f && z / w < 1.0f, "directional light-space matrix keeps the scene in depth range");
+        }
         check(offsetof(LightUniform, ambient) == 16 && offsetof(LightUniform, spotCutoff) == 96 && sizeof(LightUniform) == 112,
               "LightUniform matches the std140 offsets");
 
@@ -280,11 +286,11 @@ int main() {
             return names;
         };
         const std::string dn = visible(LightKind::Directional), pn = visible(LightKind::Point), sn = visible(LightKind::Spot);
-        check(dn.find("Shadows") != std::string::npos && dn.find("Spot cutoff") == std::string::npos, "directional: shadows, no spot fields");
-        check(pn.find("Shadows") == std::string::npos && pn.find("Spot") == std::string::npos, "point: no shadows, no spot fields");
-        check(sn.find("Shadows") != std::string::npos && sn.find("Spot cutoff") != std::string::npos &&
-              sn.find("Spot falloff") != std::string::npos, "spot: shadows and spot fields");
-        check(sn.find("Type") != std::string::npos && sn.find("Enabled") != std::string::npos &&
+        check(dn.find("shadows") != std::string::npos && dn.find("Spot cutoff") == std::string::npos, "directional: shadows, no spot fields");
+        check(pn.find("shadows") == std::string::npos && pn.find("Spot") == std::string::npos && pn.find("falloff") == std::string::npos, "point: no shadows, no spot fields");
+        check(sn.find("shadows") != std::string::npos && sn.find("Spot cutoff") != std::string::npos &&
+              sn.find("falloff") != std::string::npos, "spot: shadows and spot fields");
+        check(sn.find("Type") != std::string::npos && sn.find("Light on") != std::string::npos &&
               sn.find("Color") != std::string::npos && sn.find("Intensity") != std::string::npos, "common fields always shown");
     }
 

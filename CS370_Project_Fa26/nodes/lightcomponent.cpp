@@ -57,22 +57,22 @@ void LightComponent::collect_properties(std::vector<Property>& out) {
                    [this](void* p) { *static_cast<int*>(p) = static_cast<int>(kind); },
                    [this](const void* p) { kind = static_cast<LightKind>(std::clamp(*static_cast<const int*>(p), 0, 2)); },
                    0.0f, 0.0f, light_kind_names()});
-    out.push_back(boolProp("Enabled", &enabled));
+    out.push_back(boolProp("Light on", &enabled));
+    Property shadows = boolProp("  shadows", &castShadows);
+    shadows.visibleIf = [this] { return supports_shadows(); };
+    out.push_back(shadows);
     out.push_back({"Color", PropertyType::Color,
                    [this](void* p) { *static_cast<vmath::vec4*>(p) = color; },
                    [this](const void* p) { color = *static_cast<const vmath::vec4*>(p); }});
     out.push_back(floatProp("Intensity", &intensity, 0.0f, 100.0f));
-    out.push_back(floatProp("Ambient", &ambient, 0.0f, 1.0f));
-    out.push_back(floatProp("Specular", &specular, 0.0f, 10.0f));
+    out.push_back(floatProp("  ambient", &ambient, 0.0f, 1.0f));
+    out.push_back(floatProp("  specular", &specular, 0.0f, 10.0f));
 
-    Property shadows = boolProp("Shadows", &castShadows);
-    shadows.visibleIf = [this] { return supports_shadows(); };
-    out.push_back(shadows);
 
     Property cutoff = floatProp("Spot cutoff", &spotCutoff, 1.0f, 89.0f);
     cutoff.visibleIf = [this] { return kind == LightKind::Spot; };
     out.push_back(cutoff);
-    Property exponent = floatProp("Spot falloff", &spotExponent, 0.0f, 128.0f);
+    Property exponent = floatProp("  falloff", &spotExponent, 0.0f, 128.0f);
     exponent.visibleIf = [this] { return kind == LightKind::Spot; };
     out.push_back(exponent);
 }

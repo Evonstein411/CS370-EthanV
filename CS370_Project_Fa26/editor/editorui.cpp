@@ -331,6 +331,8 @@ void EditorUI::rebuild_properties(SceneNode* node) {
     rows.reserve(props.size());   // prevent reallocation while we build
 
     int gridRow = 0;
+    int nextCol = 1;
+    content->gapY = 6.0f;
     for (auto& p : props) {
         if (!p.is_visible()) continue;
         rows.emplace_back();
@@ -345,7 +347,16 @@ void EditorUI::rebuild_properties(SceneNode* node) {
         }
         row.pull();
 
-        content->add(new Label(100.0f, 28.0f, row.prop.name), 0, gridRow);
+        // a name starting with two spaces continues the previous line (e.g. "  ambient")
+        const bool inlineRow = row.prop.name.rfind("  ", 0) == 0 && gridRow > 0;
+        int baseCol = 1;
+        if (inlineRow) {
+            --gridRow;
+            content->add(new Label(80.0f, 28.0f, row.prop.name.substr(2)), nextCol, gridRow);
+            baseCol = nextCol + 1;
+        } else {
+            content->add(new Label(100.0f, 28.0f, row.prop.name), 0, gridRow);
+        }
 
         switch (row.prop.type) {
             case PropertyType::Vec3: {
@@ -358,7 +369,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                         rows[rowIndex].v3[i] = n;
                         rows[rowIndex].push();
                     };
-                    content->add(tf, 1 + i, gridRow);
+                    content->add(tf, baseCol + i, gridRow);
                     fields[i] = tf;
                 }
                 row.tfX = fields[0];
@@ -373,7 +384,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                     rows[rowIndex].f = n;
                     rows[rowIndex].push();
                 };
-                content->add(tf, 1, gridRow);
+                content->add(tf, baseCol, gridRow);
                 row.tfFloat = tf;
                 break;
             }
@@ -386,7 +397,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                         rows[rowIndex].v4[c] = n;
                         rows[rowIndex].push();
                     };
-                    content->add(tf, 1 + c, gridRow);
+                    content->add(tf, baseCol + c, gridRow);
                 }
                 break;
             }
@@ -399,7 +410,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                     rows[rowIndex].push();
                     rebuild_properties(model.get_selected());   // e.g. light type changes the visible fields
                 };
-                content->add(dd, 1, gridRow, 2);
+                content->add(dd, baseCol, gridRow, 2);
                 row.dropdown = dd;
                 break;
             }
@@ -410,7 +421,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                     rows[rowIndex].push();
                     rebuild_properties(model.get_selected());
                 };
-                content->add(b, 1, gridRow);
+                content->add(b, baseCol, gridRow);
                 break;
             }
             case PropertyType::String: {
@@ -420,12 +431,18 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                     rows[rowIndex].str = s;
                     rows[rowIndex].push();
                 };
-                content->add(tf, 1, gridRow);
+                content->add(tf, baseCol, gridRow);
                 row.tfString = tf;
                 break;
             }
             default:
                 break;
+        }
+        switch (row.prop.type) {
+            case PropertyType::Vec3:  nextCol = baseCol + 3; break;
+            case PropertyType::Color: nextCol = baseCol + 4; break;
+            case PropertyType::Enum:  nextCol = baseCol + 2; break;
+            default:                  nextCol = baseCol + 1; break;
         }
         gridRow++;
     }
