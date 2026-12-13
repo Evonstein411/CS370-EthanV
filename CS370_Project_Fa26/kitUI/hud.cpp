@@ -216,7 +216,7 @@ bool HUD::cursor(float mx, float my) {
 }
 
 bool HUD::character(unsigned int codepoint) {
-    if (focused) {
+    if (focused && focused->is_focused()) {
         focused->on_char(codepoint);
         return true;
     }
@@ -226,7 +226,9 @@ bool HUD::character(unsigned int codepoint) {
 bool HUD::key(int key, int action) {
     begin_event();
     bool consumed = false;
-    if (focused) {
+    // only widgets that take typing (text fields) swallow keys; a clicked button must not
+    // eat editor hotkeys such as W/E/R, Delete or the camera keys
+    if (focused && focused->is_focused()) {
         focused->on_key(key, action);
         consumed = true;
     }
