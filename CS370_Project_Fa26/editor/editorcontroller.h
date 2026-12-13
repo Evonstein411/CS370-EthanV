@@ -33,6 +33,9 @@ public:
     SceneNode* add_light(LightKind kind);                       // new light node above the origin, selected
     SceneNode* add_camera();                                    // render-to-texture camera node, selected
     SceneNode* add_mirror();                                    // quad + mirror camera + material sampling it
+    void set_gizmo_mode(GizmoMode mode);                        // W / E / R
+    void cycle_gizmo_mode();                                    // top-bar button
+    void toggle_gizmo_space();                                  // X: world <-> local
     void set_main_camera(SceneNode* node);                      // only one main camera per scene
     void apply_property(const std::function<void(const void*)>& setter, const void* value);
     bool save_current_scene();                                  // back to its file, or scenes/<name>.df
@@ -65,9 +68,21 @@ private:
     double lastMouseY = 0.0;
     float mouseLookSensitivity = 0.25f;
 
-    // gizmo drag state
+    // gizmo drag state, captured when a handle is grabbed
     vmath::vec3 dragStartWorldPos;
     vmath::vec2 dragStartMouse;
+    vmath::vec2 lastDragMouse;
+    vmath::vec2 dragScreenCenter;     // gizmo origin on screen (HUD pixels, y down)
+    vmath::vec3 dragToViewer;
+    vmath::mat4 dragStartWorld;
+    vmath::vec3 dragStartScale;
+    GizmoFrame dragFrame;
+    float dragDegrees = 0.0f;         // accumulated ring turn, so drags past 180 degrees keep going
+    bool ctrlDown = false;            // held: snap moves, turns and scales
+
+    bool handle_gizmo_keys(int key, int action);
+    void begin_gizmo_drag(GizmoAxis handle, float x, float y);
+    void update_gizmo_drag(float x, float y);
 
     void handle_camera_keys(int key, int action);
     void handle_ortho_keys(int key, int action);

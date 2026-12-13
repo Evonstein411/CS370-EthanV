@@ -13,6 +13,7 @@
 #include "../rendering/textures.h"
 #include "../content/materiallibrary.h"
 #include "../nodes/cameracomponent.h"
+#include "gizmomath.h"
 #include <filesystem>
 #include <cmath>
 #include <functional>
@@ -23,6 +24,10 @@ EditorController::EditorController(SceneModel& model, Renderer& view) : model(mo
 
 
 void EditorController::handle_key(int key, int action, int mods) {
+    // track Ctrl before the HUD can swallow the release
+    if (key == GLFW_KEY_LEFT_CONTROL || key == GLFW_KEY_RIGHT_CONTROL)
+        ctrlDown = action != GLFW_RELEASE;
+
     if (HUD::instance().key(key, action)) return;
 
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
@@ -35,6 +40,8 @@ void EditorController::handle_key(int key, int action, int mods) {
         return;
     }
 
+    if (handle_gizmo_keys(key, action)) return;
+    if (model.get_active_gizmo() != GizmoAxis::NONE) return;   // no camera moves mid-drag (Ctrl snaps)
     handle_camera_keys(key, action);
 }
 
@@ -94,42 +101,102 @@ void EditorController::handle_cursor(double x, double y) {
         return;
     }
 
-    // Gizmo dragging
+    update_gizmo_drag(mx, my);
+}
+
+// ---------------------------------------------------------------------------
+// Transform gizmos (handle layout and drag math live in gizmomath)
+// ---------------------------------------------------------------------------
+
+bool EditorController::handle_gizmo_keys(int key, int action) {
+    // while right-mouse looking, W/E/R/X stay camera keys
+    if (rightMouseDown) return false;
+    if (key != GLFW_KEY_W && key != GLFW_KEY_E && key != GLFW_KEY_R && key != GLFW_KEY_X) return false;
+    if (action != GLFW_PRESS) return true;   // swallow repeats so W never also moves the camera
+    if (key == GLFW_KEY_W) set_gizmo_mode(GizmoMode::Translate);
+    if (key == GLFW_KEY_E) set_gizmo_mode(GizmoMode::Rotate);
+    if (key == GLFW_KEY_R) set_gizmo_mode(GizmoMode::Scale);
+    if (key == GLFW_KEY_X) toggle_gizmo_space();
+    return true;
+}
+
+void EditorController::set_gizmo_mode(GizmoMode mode) {
+    model.set_active_gizmo(GizmoAxis::NONE);
+    model.set_gizmo_mode(mode);
+}
+
+void EditorController::cycle_gizmo_mode() {
+    switch (model.get_gizmo_mode()) {
+        case GizmoMode::Translate: set_gizmo_mode(GizmoMode::Rotate); break;
+        case GizmoMode::Rotate: set_gizmo_mode(GizmoMode::Scale); break;
+        default: set_gizmo_mode(GizmoMode::Translate); break;
+    }
+}
+
+void EditorController::toggle_gizmo_space() {
+    model.set_active_gizmo(GizmoAxis::NONE);
+    model.set_gizmo_space(model.get_gizmo_space() == GizmoSpace::World ? GizmoSpace::Local : GizmoSpace::World);
+}
+
+void EditorController::begin_gizmo_drag(GizmoAxis handle, float x, float y) {
     SceneNode* selected = model.get_selected();
-    if (model.get_active_gizmo() == GizmoAxis::NONE || !selected) return;
+    if (!selected) return;
+    const Camera& cam = model.get_active_camera();
+    const GizmoMode mode = model.get_gizmo_mode();
 
-    vmath::vec2 delta = vmath::vec2(mx, my) - dragStartMouse;
+    model.set_active_gizmo(handle);
+    dragFrame = gizmo_frame(*selected, gizmo_space_for(mode, model.get_gizmo_space()));
+    dragStartWorldPos = dragFrame.origin;
+    dragStartWorld = selected->get_world_matrix();
+    dragStartScale = selected->scale;
+    dragStartMouse = vmath::vec2(x, y);
+    lastDragMouse = dragStartMouse;
+    dragDegrees = 0.0f;
+    dragToViewer = view_forward(cam.get_view_matrix()) * -1.0f;
+    dragScreenCenter = world_to_screen(cam.get_proj_matrix(), cam.get_view_matrix(), dragFrame.origin,
+                                       static_cast<float>(HUD::instance().get_screen_width()),
+                                       static_cast<float>(HUD::instance().get_screen_height()));
+}
 
-    vmath::vec3 axis(0.0f);
-    if (model.get_active_gizmo() == GizmoAxis::X) axis = vmath::vec3(1, 0, 0);
-    else if (model.get_active_gizmo() == GizmoAxis::Y) axis = vmath::vec3(0, 1, 0);
-    else if (model.get_active_gizmo() == GizmoAxis::Z) axis = vmath::vec3(0, 0, 1);
+void EditorController::update_gizmo_drag(float mx, float my) {
+    SceneNode* selected = model.get_selected();
+    const GizmoAxis handle = model.get_active_gizmo();
+    if (handle == GizmoAxis::NONE || !selected) return;
 
     const Camera& cam = model.get_active_camera();
     const vmath::mat4& view = cam.get_view_matrix();
+    const vmath::vec2 mouse(mx, my);
+    const vmath::vec2 delta = mouse - dragStartMouse;
+    const int axis = gizmo_axis_index(handle);
 
-    // Transform axis into view space
-    vmath::vec3 viewAxis;
-    viewAxis[0] = view[0][0]*axis[0] + view[1][0]*axis[1] + view[2][0]*axis[2];
-    viewAxis[1] = view[0][1]*axis[0] + view[1][1]*axis[1] + view[2][1]*axis[2];
-    viewAxis[2] = view[0][2]*axis[0] + view[1][2]*axis[1] + view[2][2]*axis[2];
-
-    vmath::vec2 screenDir(viewAxis[0], -viewAxis[1]);
-    float len = vmath::length(screenDir);
-    if (len < 0.001f) len = 1.0f;
-    screenDir = screenDir * (1.0f / len);
-
-    // Distance-based sensitivity
-    const float dist = vmath::length(cam.get_eye() - dragStartWorldPos);
-    const float sensitivity = 0.0015f * dist;
-
-    const float amount = vmath::dot(delta, screenDir) * sensitivity;
-
-    // move along the world axis, then express the new point in the parent's space
-    const vmath::vec3 targetWorld = dragStartWorldPos + axis * amount;
-    selected->position = selected->parent
-        ? transform_point(selected->parent->get_world_matrix().inverse(), targetWorld)
-        : targetWorld;
+    switch (model.get_gizmo_mode()) {
+        case GizmoMode::Translate: {
+            if (axis < 0) return;
+            const vmath::vec3 dir = dragFrame.axes[axis];
+            // distance-based sensitivity, as before
+            const float sensitivity = 0.0015f * vmath::length(cam.get_eye() - dragStartWorldPos);
+            float amount = vmath::dot(delta, screen_direction(view, dir)) * sensitivity;
+            if (ctrlDown) amount = snap_value(amount, TRANSLATE_SNAP);
+            selected->position = local_position_for_world(*selected, dragStartWorldPos + dir * amount);
+            break;
+        }
+        case GizmoMode::Rotate: {
+            const vmath::vec3 dir = handle == GizmoAxis::VIEW ? dragToViewer : dragFrame.axes[axis < 0 ? 0 : axis];
+            dragDegrees += screen_angle_delta(dragScreenCenter, lastDragMouse, mouse);
+            lastDragMouse = mouse;
+            float degrees = rotate_drag_degrees(dir, dragToViewer, dragDegrees);
+            if (ctrlDown) degrees = snap_value(degrees, ROTATE_SNAP_DEGREES);
+            selected->rotation = rotation_after_world_turn(*selected, dragStartWorld, dir, degrees);
+            break;
+        }
+        case GizmoMode::Scale: {
+            // axis handles follow the axis on screen; the center handle grows right / up
+            const float pixels = axis >= 0 ? vmath::dot(delta, screen_direction(view, dragFrame.axes[axis]))
+                                           : delta[0] - delta[1];
+            selected->scale = scale_after_drag(dragStartScale, axis, scale_drag_factor(pixels), ctrlDown);
+            break;
+        }
+    }
 }
 
 void EditorController::handle_scroll(double xOffset, double yOffset) {
@@ -323,9 +390,7 @@ void EditorController::handle_selection_click(double x, double y) {
     HitResult hit = view.pick(model, static_cast<float>(x), HUD::instance().get_screen_height()-static_cast<float>(y));
 
     if (hit.gizmo != GizmoAxis::NONE && model.get_selected()) {
-        model.set_active_gizmo(hit.gizmo);
-        dragStartWorldPos = model.get_selected()->get_world_position();
-        dragStartMouse = vmath::vec2(static_cast<float>(x), static_cast<float>(y));
+        begin_gizmo_drag(hit.gizmo, static_cast<float>(x), static_cast<float>(y));
         return;
     }
 

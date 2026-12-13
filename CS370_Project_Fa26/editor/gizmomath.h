@@ -43,6 +43,11 @@ struct GizmoFrame {
 };
 GizmoFrame gizmo_frame(const SceneNode& node, GizmoSpace space);
 
+// Scale always works on the node's own axes, so it ignores the World setting.
+inline GizmoSpace gizmo_space_for(GizmoMode mode, GizmoSpace space) {
+    return mode == GizmoMode::Scale ? GizmoSpace::Local : space;
+}
+
 bool gizmo_allows_mode(const SceneNode& node, GizmoMode mode);   // no scale gizmo on (non-mirror) cameras
 bool gizmo_visible_for(const SceneNode* node);                    // selected, enabled in the hierarchy
 
@@ -69,6 +74,8 @@ vmath::vec3 local_position_for_world(const SceneNode& node, const vmath::vec3& w
 // Local Euler rotation after turning the node (whose world matrix was startWorld) about a world axis.
 vmath::vec3 rotation_after_world_turn(const SceneNode& node, const vmath::mat4& startWorld,
                                       const vmath::vec3& worldAxis, float degrees);
+// Same rotation as euler (XYZ degrees), written with the angles closest to reference.
+vmath::vec3 closest_euler(const vmath::vec3& euler, const vmath::vec3& reference);
 // New local scale; axisIndex -1 scales all three. factor is multiplied in, then optionally snapped.
 vmath::vec3 scale_after_drag(const vmath::vec3& startScale, int axisIndex, float factor, bool snap);
 float scale_drag_factor(float pixels);

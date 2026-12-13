@@ -54,6 +54,14 @@ void EditorUI::init() {
     addMirrorButton->on_press = [this] { controller.add_mirror(); };
     topbar->add(addMirrorButton, 8, 0);
 
+    gizmoModeButton = new Button(110.0f, 40.0f, gizmo_mode_label(model.get_gizmo_mode()));
+    gizmoModeButton->on_press = [this] { controller.cycle_gizmo_mode(); };
+    topbar->add(gizmoModeButton, 9, 0);
+
+    gizmoSpaceButton = new Button(110.0f, 40.0f, gizmo_space_label(model.get_gizmo_space()));
+    gizmoSpaceButton->on_press = [this] { controller.toggle_gizmo_space(); };
+    topbar->add(gizmoSpaceButton, 10, 0);
+
     saveAsButton = new Button(120.0f, 40.0f, "Save As");
     saveAsButton->on_press = [this] { controller.save_scene_as(); };
     topbar->add(saveAsButton, 5, 0);
@@ -157,6 +165,12 @@ void EditorUI::update() {
 
     for (auto& row : rows)
         row.pull();
+
+    // hotkeys change the gizmo too, so the buttons follow the model
+    if (gizmoModeButton && gizmoModeButton->label != gizmo_mode_label(model.get_gizmo_mode()))
+        gizmoModeButton->set_label(gizmo_mode_label(model.get_gizmo_mode()));
+    if (gizmoSpaceButton && gizmoSpaceButton->label != gizmo_space_label(model.get_gizmo_space()))
+        gizmoSpaceButton->set_label(gizmo_space_label(model.get_gizmo_space()));
 }
 
 void EditorUI::apply() {

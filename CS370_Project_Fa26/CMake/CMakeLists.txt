@@ -134,6 +134,8 @@ set(COMMON_FILES
         ../rendering/lightpacking.cpp
         ../editor/gizmomath.h
         ../editor/gizmomath.cpp
+        ../rendering/gizmoshapes.h
+        ../rendering/gizmoshapes.cpp
         ../rendering/cameramath.h
         ../rendering/cameramath.cpp
         ../rendering/viewsetup.h

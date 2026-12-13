@@ -122,6 +122,8 @@ private:
     Button* saveAsButton = nullptr;
     Button* addCameraButton = nullptr;
     Button* addMirrorButton = nullptr;
+    Button* gizmoModeButton = nullptr;    // MOVE / ROTATE / SCALE (W, E, R)
+    Button* gizmoSpaceButton = nullptr;   // WORLD / LOCAL (X)
     Button* deleteButton = nullptr;
 
 

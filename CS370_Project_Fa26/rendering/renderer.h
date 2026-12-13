@@ -11,6 +11,8 @@
 #include "materialrenderer.h"
 #include "lightpacking.h"
 #include "viewsetup.h"
+#include "gizmoshapes.h"
+#include "../editor/gizmomath.h"
 #include <unordered_map>
 
 
@@ -32,10 +34,12 @@ public:
 private:
     void draw_scene(SceneModel& model, const ViewSetup& view, const SceneNode* skip = nullptr);
     void draw_selection_outline(const SceneModel& model, const Camera& camera, int width, int height);
-    void draw_translation_gizmo(const SceneModel& model, const Camera& camera, GizmoAxis gizmoAxis);
+    // transform gizmo: the handles come from editor/gizmomath; drawn on top of the scene
+    std::vector<GizmoHandle> gizmo_handles_for(const SceneModel& model, const Camera& camera) const;
+    void draw_gizmo_handles(const std::vector<GizmoHandle>& handles, const vmath::mat4& proj, const vmath::mat4& view, bool pickPass);
+    GizmoShapes gizmoShapes;
     void draw_mesh(const MeshComponent* mesh, const vmath::mat4& modelMatrix, const ViewSetup& view);
     void draw_picking_object(GLuint mesh, GLuint colorBuffer, vmath::mat4 projMatrix, vmath::mat4 cameraMatrix, vmath::mat4 modelMatrix);
-    void draw_pick_arrow(GLuint pickColorBuf, vmath::mat4 projMatrix, vmath::mat4 cameraMatrix , vmath::mat4 modelMatrix, GizmoAxis id);
     void create_outline_fbo(int width, int height);
     vmath::vec4 index_to_color(int i);
     int color_to_index(unsigned char r, unsigned char g, unsigned char b);

@@ -202,6 +202,27 @@ vmath::vec3 local_position_for_world(const SceneNode& node, const vmath::vec3& w
     return node.parent ? transform_point(node.parent->get_world_matrix().inverse(), worldPoint) : worldPoint;
 }
 
+vmath::vec3 closest_euler(const vmath::vec3& euler, const vmath::vec3& reference) {
+    auto wrap_near = [](float a, float ref) {
+        while (a - ref > 180.0f) a -= 360.0f;
+        while (a - ref < -180.0f) a += 360.0f;
+        return a;
+    };
+    const vmath::vec3 alt(euler[0] + 180.0f, 180.0f - euler[1], euler[2] + 180.0f);   // same rotation
+    vmath::vec3 best = euler;
+    float bestCost = 1e30f;
+    for (const vmath::vec3& candidate : { euler, alt }) {
+        vmath::vec3 c;
+        float cost = 0.0f;
+        for (int i = 0; i < 3; ++i) {
+            c[i] = wrap_near(candidate[i], reference[i]);
+            cost += std::fabs(c[i] - reference[i]);
+        }
+        if (cost < bestCost) { bestCost = cost; best = c; }
+    }
+    return best;
+}
+
 vmath::vec3 rotation_after_world_turn(const SceneNode& node, const vmath::mat4& startWorld,
                                       const vmath::vec3& worldAxis, float degrees) {
     const vmath::vec3 origin(startWorld[3][0], startWorld[3][1], startWorld[3][2]);
@@ -212,7 +233,9 @@ vmath::vec3 rotation_after_world_turn(const SceneNode& node, const vmath::mat4& 
     if (node.parent) local = node.parent->get_world_matrix().inverse() * turned;
     vmath::vec3 p, r, s;
     decompose_trs(local, p, r, s);
-    return r;
+    // Euler angles have two solutions; keep the one nearest the node's current angles so the
+    // property fields change smoothly instead of jumping to (-180, b, -180)
+    return closest_euler(r, node.rotation);
 }
 
 vmath::vec3 scale_after_drag(const vmath::vec3& startScale, int axisIndex, float factor, bool snap) {

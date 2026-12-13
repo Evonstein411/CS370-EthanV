@@ -41,6 +41,10 @@ public:
     SceneNode* add_node(std::unique_ptr<SceneNode> node, SceneNode* parent = nullptr);
     GizmoAxis get_active_gizmo() const { return activeGizmo; }
     void set_active_gizmo(GizmoAxis axis) { activeGizmo = axis; }
+    GizmoMode get_gizmo_mode() const { return gizmoMode; }
+    void set_gizmo_mode(GizmoMode mode) { gizmoMode = mode; }
+    GizmoSpace get_gizmo_space() const { return gizmoSpace; }
+    void set_gizmo_space(GizmoSpace space) { gizmoSpace = space; }
 
     // Assets
     AssetDatabase& get_assets() { return assets; }
@@ -60,6 +64,8 @@ private:
     Scene* activeScene = nullptr;
 
     GizmoAxis activeGizmo = GizmoAxis::NONE;
+    GizmoMode gizmoMode = GizmoMode::Translate;
+    GizmoSpace gizmoSpace = GizmoSpace::World;
     AssetDatabase assets;
 
     Camera orthoCamera{CameraMode::ORTHO};

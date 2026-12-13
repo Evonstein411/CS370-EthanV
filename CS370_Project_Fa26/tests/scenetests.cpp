@@ -422,6 +422,12 @@ int main() {
         SceneNode* root = add(scene, nullptr, "gizmo root", {0, 0, 0});
         root->rotation = rotation_after_world_turn(*root, root->get_world_matrix(), vmath::vec3(0, 1, 0), 90.0f);
         check(near(root->rotation[1], 90.0f) && near(root->rotation[0], 0.0f), "rotate about world Y sets Euler Y");
+        root->rotation = vmath::vec3(0.0f, 80.0f, 0.0f);
+        root->rotation = rotation_after_world_turn(*root, root->get_world_matrix(), vmath::vec3(0, 1, 0), 20.0f);
+        check(near(root->rotation[0], 0.0f) && near(root->rotation[1], 100.0f) && near(root->rotation[2], 0.0f),
+              "turning past 90 degrees keeps continuous Euler angles");
+        const vmath::vec3 e = closest_euler(vmath::vec3(-180.0f, 88.0f, -180.0f), vmath::vec3(0.0f, 90.0f, 0.0f));
+        check(near(e[0], 0.0f) && near(e[1], 92.0f) && near(e[2], 0.0f), "closest_euler picks the equivalent nearby angles");
 
         // ring direction: counter-clockwise on screen is positive, flipped when the axis faces away
         const float ccw = screen_angle_delta(vmath::vec2(100, 100), vmath::vec2(150, 100), vmath::vec2(100, 50));

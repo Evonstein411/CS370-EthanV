@@ -27,6 +27,7 @@ void Renderer::initialize(int width, int height) {
     build_textures();
     build_shaders();
     materialRenderer.initialize();
+    gizmoShapes.initialize();
 
     // light UBO sized for the cap; filled from LightComponents each frame
     glGenBuffers(1, &lightBuffer);
@@ -87,7 +88,7 @@ void Renderer::render(SceneModel& model, int width, int height) {
     draw_light_gizmos(model, mainView);
     draw_camera_gizmos(model, mainView);
     draw_selection_outline(model, camera, width, height);
-    draw_translation_gizmo(model, camera, model.get_active_gizmo());
+    draw_gizmo_handles(gizmo_handles_for(model, camera), camera.get_proj_matrix(), camera.get_view_matrix(), false);
 
     glFlush();
 }
@@ -199,42 +200,27 @@ void Renderer::draw_selection_outline(const SceneModel& model, const Camera& cam
     glClearColor(prevClear[0], prevClear[1], prevClear[2], prevClear[3]); //restore background
 }
 
-void Renderer::draw_translation_gizmo(const SceneModel& model, const Camera& camera, GizmoAxis activeGizmo) {
+std::vector<GizmoHandle> Renderer::gizmo_handles_for(const SceneModel& model, const Camera& camera) const {
     const SceneNode* selected = model.get_selected();
-    if (!selected || !selected->is_enabled_in_hierarchy() || gizmoArrowVAO == 0) return;
+    const GizmoMode mode = model.get_gizmo_mode();
+    if (!gizmo_visible_for(selected) || !gizmo_allows_mode(*selected, mode)) return {};
+    const GizmoFrame frame = gizmo_frame(*selected, gizmo_space_for(mode, model.get_gizmo_space()));
+    const vmath::vec3 toViewer = view_forward(camera.get_view_matrix()) * -1.0f;
+    return gizmo_handles(mode, frame, toViewer, model.get_active_gizmo());
+}
 
-    constexpr float size = 0.35f;
-    constexpr float length = 1.0f;
-    constexpr float offset = length * 2.0f;
-
-    vmath::vec4 col = selected->get_world_matrix()[3];
-    vmath::mat4 trans = vmath::translate(vmath::vec3(col[0], col[1], col[2]));
-    vmath::mat4 transOffset = vmath::translate(0.0f, offset, 0.0f);
-    vmath::mat4 scale = vmath::scale(size, length, size);
-
-    glDisable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);
-
-    vmath::vec4 xColor = (activeGizmo == GizmoAxis::X) ? vmath::vec4(1.0f, 0.6f, 0.6f, 1.0f) : vmath::vec4(1.0f, 0.15f, 0.15f, 1.0f);
-    vmath::vec4 yColor = (activeGizmo == GizmoAxis::Y) ? vmath::vec4(0.6f, 1.0f, 0.6f, 1.0f) : vmath::vec4(0.15f, 1.0f, 0.15f, 1.0f);
-    vmath::vec4 zColor = (activeGizmo == GizmoAxis::Z) ? vmath::vec4(0.6f, 0.7f, 1.0f, 1.0f) : vmath::vec4(0.2f, 0.4f, 1.0f, 1.0f);
-
-    // X
-    vmath::mat4 rotate = vmath::rotate(90.0f, vmath::vec3(0, 0, 1));
-    vmath::mat4 modelMatrix = trans * rotate * transOffset * scale;
-    draw_gizmo_arrow(xColor, camera, modelMatrix);
-
-    // Y
-    modelMatrix = trans * transOffset * scale;
-    draw_gizmo_arrow(yColor, camera, modelMatrix);
-
-    // Z
-    rotate = vmath::rotate(-90.0f, vmath::vec3(1, 0, 0));
-    modelMatrix = trans * rotate * transOffset * scale;
-    draw_gizmo_arrow(zColor, camera, modelMatrix);
-
-    glDepthMask(GL_TRUE);
+void Renderer::draw_gizmo_handles(const std::vector<GizmoHandle>& handles, const vmath::mat4& proj,
+                                  const vmath::mat4& view, bool pickPass) {
+    if (handles.empty()) return;
+    // always on top of the scene, but the handles still hide each other correctly
+    glClear(GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_CULL_FACE);
+    for (const GizmoHandle& h : handles)
+        gizmoShapes.draw(h.shape, pickPass, pickPass ? index_to_color(static_cast<int>(h.id)) : h.color,
+                         proj, view, pickPass ? h.pickModel : h.model);
+    glEnable(GL_CULL_FACE);
 }
 
 HitResult Renderer::pick(SceneModel &model, float mx, float my) {
@@ -283,26 +269,8 @@ HitResult Renderer::pick(SceneModel &model, float mx, float my) {
         draw_picking_object(meshComp->mesh, pickColorBuf, proj, view, modelMat);
     }
 
-    // gizmo pass (same logic as the old hitdetection, using local proj/view)
-    if (SceneNode* selected = model.get_selected(); selected && selected->is_enabled_in_hierarchy() && gizmoArrowVAO != 0) {
-        glDisable(GL_DEPTH_TEST);
-
-        constexpr float size = 0.75f;
-        constexpr float length = 1.0f;
-        constexpr float offset = length * 2.0f;
-
-        // world position of the selected node
-        vec4 col = selected->get_world_matrix()[3];
-        const mat4 trans = translate(vec3(col[0], col[1], col[2]));
-        const mat4 transOffset = translate(0.0f, offset, 0.0f);
-        const mat4 scale = vmath::scale(size, length, size);
-
-        mat4 rotate = vmath::rotate(90.0f, vec3(0,0,1));
-        draw_pick_arrow(pickColorBuf, proj, view, trans * rotate * transOffset * scale, GizmoAxis::X);
-        draw_pick_arrow(pickColorBuf, proj, view, trans * transOffset * scale, GizmoAxis::Y);
-        rotate = vmath::rotate(-90.0f, vec3(1,0,0));
-        draw_pick_arrow(pickColorBuf, proj, view, trans * rotate * transOffset * scale, GizmoAxis::Z);
-    }
+    // gizmo pass: same handles as the visible gizmo, fatter, on top of everything
+    draw_gizmo_handles(gizmo_handles_for(model, cam), proj, view, true);
 
     unsigned char pixel[4];
     glReadPixels(static_cast<GLint>(mx), static_cast<GLint>(my), 1, 1,
@@ -311,9 +279,7 @@ HitResult Renderer::pick(SceneModel &model, float mx, float my) {
     int index = color_to_index(pixel[0], pixel[1], pixel[2]);
     glDeleteBuffers(1, &pickColorBuf);
 
-    if (index == static_cast<int>(GizmoAxis::X) ||
-        index == static_cast<int>(GizmoAxis::Y) ||
-        index == static_cast<int>(GizmoAxis::Z)) {
+    if (is_gizmo_id(index)) {
         result.gizmo = static_cast<GizmoAxis>(index);
         result.node = model.get_selected();
     } else if (index > 0 && index <= static_cast<int>(pickables.size())) {
@@ -346,29 +312,6 @@ void Renderer::draw_picking_object(GLuint mesh, GLuint colorBuffer, mat4 projMat
     glDrawArrays(GL_TRIANGLES, 0, numVertices[mesh]);
 }
 
-void Renderer::draw_pick_arrow(GLuint pickColorBuf, mat4 projMatrix, mat4 cameraMatrix, mat4 modelMatrix, GizmoAxis id) {
-    vec4 c = index_to_color(static_cast<int>(id));
-
-    vector<vec4> colors(gizmoArrowNumVerts, c);
-    glBindBuffer(GL_ARRAY_BUFFER, pickColorBuf);
-    glBufferData(GL_ARRAY_BUFFER, colors.size() * sizeof(vec4), colors.data(), GL_DYNAMIC_DRAW);
-
-    glUseProgram(colorProgram);
-    glUniformMatrix4fv(colorProjMatLoc,  1, GL_FALSE, projMatrix);
-    glUniformMatrix4fv(colorCamMatLoc,   1, GL_FALSE, cameraMatrix);
-    glUniformMatrix4fv(colorModelMatLoc, 1, GL_FALSE, modelMatrix);
-
-    glBindVertexArray(gizmoArrowVAO);
-    glBindBuffer(GL_ARRAY_BUFFER, gizmoArrowPosBuffer);
-    glVertexAttribPointer(colorVPos, posCoords, GL_FLOAT, GL_FALSE, 0, nullptr);
-    glEnableVertexAttribArray(colorVPos);
-
-    glBindBuffer(GL_ARRAY_BUFFER, pickColorBuf);
-    glVertexAttribPointer(colorVCol, colCoords, GL_FLOAT, GL_FALSE, 0, nullptr);
-    glEnableVertexAttribArray(colorVCol);
-
-    glDrawArrays(GL_TRIANGLES, 0, gizmoArrowNumVerts);
-};
 
 
 vmath::vec4 Renderer::index_to_color(int i) {
