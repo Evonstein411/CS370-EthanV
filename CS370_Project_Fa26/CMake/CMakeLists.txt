@@ -132,6 +132,8 @@ set(COMMON_FILES
         ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/lightlimits.h
         ../rendering/lightpacking.h
         ../rendering/lightpacking.cpp
+        ../editor/gizmomath.h
+        ../editor/gizmomath.cpp
         ../rendering/cameramath.h
         ../rendering/cameramath.cpp
         ../rendering/viewsetup.h
@@ -327,6 +329,7 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lightcomponent.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/lightpacking.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/cameramath.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../editor/gizmomath.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/cameracomponent.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/stbimpl.cpp
             ${CMAKE_SOURCE_DIR}/common/textureutils.cpp

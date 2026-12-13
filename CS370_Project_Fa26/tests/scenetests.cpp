@@ -17,6 +17,7 @@
 #include "../rendering/lightpacking.h"
 #include "../nodes/cameracomponent.h"
 #include "../rendering/cameramath.h"
+#include "../editor/gizmomath.h"
 #include "../content/materiallibrary.h"
 #include "../content/assetpaths.h"
 
@@ -375,6 +376,103 @@ int main() {
         const vmath::mat4 identityView = view_from_world(vmath::translate(0.0f, 0.0f, 5.0f) * vmath::scale(3.0f, 3.0f, 3.0f));
         const vmath::vec4 originInView = mul_point(identityView, vmath::vec4(0, 0, 0, 1));
         check(near(originInView[2], -5.0f), "camera view ignores node scale and looks down -Z");
+    }
+
+    // ---- transform gizmos -------------------------------------------------------------------
+    {
+        check(near(snap_value(1.26f, TRANSLATE_SNAP), 1.5f) && near(snap_value(-0.74f, TRANSLATE_SNAP), -0.5f) &&
+              near(snap_value(22.0f, ROTATE_SNAP_DEGREES), 15.0f) && near(snap_value(1.04f, SCALE_SNAP), 1.0f),
+              "snap rounds to 0.5 units, 15 degrees and 0.1 scale steps");
+
+        Scene scene;
+        SceneNode* parent = add(scene, nullptr, "gizmo parent", {2, 0, 0});
+        parent->rotation = vmath::vec3(0.0f, 90.0f, 0.0f);
+        SceneNode* child = add(scene, parent, "gizmo child", {0, 0, 1});
+
+        const GizmoFrame world = gizmo_frame(*child, GizmoSpace::World);
+        const GizmoFrame local = gizmo_frame(*child, GizmoSpace::Local);
+        check(near(world.axes[0][0], 1.0f) && near(world.axes[2][2], 1.0f), "world gizmo axes are the world axes");
+        // a parent turned 90 degrees about Y points the child's local +X along world -Z
+        check(near(local.axes[0][2], -1.0f) && near(local.axes[2][0], 1.0f) && near(local.axes[1][1], 1.0f),
+              "local gizmo axes follow the parent's rotation");
+        check(near(local.origin[0], 3.0f) && near(local.origin[2], 0.0f), "gizmo sits at the child's world position");
+
+        parent->scale = vmath::vec3(2.0f, 1.0f, 1.0f);   // non-uniform parent scale must not skew the axes
+        const GizmoFrame skewed = gizmo_frame(*child, GizmoSpace::Local);
+        check(near(vmath::dot(skewed.axes[0], skewed.axes[1]), 0.0f) && near(vmath::length(skewed.axes[2]), 1.0f),
+              "local gizmo axes stay orthonormal under parent scale");
+        parent->scale = vmath::vec3(1.0f, 1.0f, 1.0f);
+
+        // translate: a world point maps back into the parent's space
+        const vmath::vec3 lp = local_position_for_world(*child, vmath::vec3(3.0f, 0.0f, -2.0f));
+        child->position = lp;
+        const vmath::vec3 wp = child->get_world_position();
+        check(near(wp[0], 3.0f) && near(wp[2], -2.0f), "translate drag lands on the requested world point");
+        child->position = vmath::vec3(0, 0, 1);
+
+        // rotate: turning about world X under a rotated parent gives exactly R_x * startWorld
+        const vmath::mat4 startWorld = child->get_world_matrix();
+        child->rotation = rotation_after_world_turn(*child, startWorld, vmath::vec3(1, 0, 0), 30.0f);
+        vmath::mat4 linear = startWorld;
+        linear[3] = vmath::vec4(0, 0, 0, 1);
+        const vmath::vec3 o(startWorld[3][0], startWorld[3][1], startWorld[3][2]);
+        const vmath::mat4 expected = vmath::translate(o) * vmath::rotate(30.0f, vmath::vec3(1, 0, 0)) * linear;
+        check(same_matrix(child->get_world_matrix(), expected), "rotate drag turns the node about the world axis");
+
+        SceneNode* root = add(scene, nullptr, "gizmo root", {0, 0, 0});
+        root->rotation = rotation_after_world_turn(*root, root->get_world_matrix(), vmath::vec3(0, 1, 0), 90.0f);
+        check(near(root->rotation[1], 90.0f) && near(root->rotation[0], 0.0f), "rotate about world Y sets Euler Y");
+
+        // ring direction: counter-clockwise on screen is positive, flipped when the axis faces away
+        const float ccw = screen_angle_delta(vmath::vec2(100, 100), vmath::vec2(150, 100), vmath::vec2(100, 50));
+        check(near(ccw, 90.0f), "screen angle: right -> up is +90 (counter-clockwise)");
+        check(near(screen_angle_delta(vmath::vec2(0, 0), vmath::vec2(-1, 0.01f), vmath::vec2(-1, -0.01f)), -1.146f, 0.01f),
+              "screen angle wraps across 180 degrees");
+        check(near(rotate_drag_degrees(vmath::vec3(0, 0, 1), vmath::vec3(0, 0, 1), 20.0f), 20.0f) &&
+              near(rotate_drag_degrees(vmath::vec3(0, 0, 1), vmath::vec3(0, 0, -1), 20.0f), -20.0f),
+              "ring drag sign follows whether the axis faces the viewer");
+
+        // scale: per axis, uniform, snapping and the floor
+        const vmath::vec3 s0(1.0f, 2.0f, 3.0f);
+        const vmath::vec3 sx = scale_after_drag(s0, 0, 1.5f, false);
+        check(near(sx[0], 1.5f) && near(sx[1], 2.0f) && near(sx[2], 3.0f), "axis scale changes only that axis");
+        const vmath::vec3 su = scale_after_drag(s0, -1, 2.0f, false);
+        check(near(su[0], 2.0f) && near(su[1], 4.0f) && near(su[2], 6.0f), "uniform scale keeps proportions");
+        const vmath::vec3 ss = scale_after_drag(s0, 1, 1.07f, true);
+        check(near(ss[1], 2.1f), "ctrl snaps scale to 0.1 steps");
+        check(scale_after_drag(s0, 2, scale_drag_factor(-500.0f), false)[2] > 0.0f, "scale never collapses or flips");
+
+        // projection helpers
+        const vmath::mat4 view = vmath::lookat(vmath::vec3(0, 0, 10), vmath::vec3(0, 0, 0), vmath::vec3(0, 1, 0));
+        check(near(view_forward(view)[2], -1.0f), "view_forward points from the eye into the scene");
+        const vmath::vec2 right = screen_direction(view, vmath::vec3(1, 0, 0));
+        const vmath::vec2 up = screen_direction(view, vmath::vec3(0, 1, 0));
+        check(near(right[0], 1.0f) && near(up[1], -1.0f), "screen directions: +X right, +Y up (y down pixels)");
+        const vmath::mat4 proj = perspective_projection(60.0f, 1.0f, 0.1f, 100.0f);
+        const vmath::vec2 c = world_to_screen(proj, view, vmath::vec3(0, 0, 0), 800.0f, 600.0f);
+        check(near(c[0], 400.0f) && near(c[1], 300.0f), "world_to_screen puts the look-at point at the center");
+
+        // handles per mode; cameras get no scale gizmo, mirrors do
+        const vmath::vec3 toViewer(0, 0, 1);
+        check(gizmo_handles(GizmoMode::Translate, world, toViewer, GizmoAxis::NONE).size() == 3, "translate has three arrows");
+        const auto rings = gizmo_handles(GizmoMode::Rotate, world, toViewer, GizmoAxis::NONE);
+        check(rings.size() == 4 && rings.back().id == GizmoAxis::VIEW, "rotate has three rings plus a view ring");
+        const auto boxes = gizmo_handles(GizmoMode::Scale, world, toViewer, GizmoAxis::NONE);
+        check(boxes.size() == 7 && boxes.back().id == GizmoAxis::UNIFORM, "scale has shafts, cube tips and a center handle");
+        // a ring for X lies in the YZ plane: its build axis (+Y) maps onto world X
+        const vmath::vec3 ringAxis = normalized(vmath::vec3(rings[0].model[1][0], rings[0].model[1][1], rings[0].model[1][2]));
+        check(near(ringAxis[0], 1.0f), "X ring is perpendicular to X");
+
+        SceneNode* camNode = add(scene, nullptr, "gizmo camera", {0, 0, 0});
+        auto camOwned = std::make_unique<CameraComponent>();
+        CameraComponent* cam = camOwned.get();
+        camNode->add_component(std::move(camOwned));
+        check(!gizmo_allows_mode(*camNode, GizmoMode::Scale) && gizmo_allows_mode(*camNode, GizmoMode::Rotate),
+              "camera nodes have no scale gizmo");
+        cam->mirror = true;
+        check(gizmo_allows_mode(*camNode, GizmoMode::Scale), "mirror quads can still be scaled");
+        camNode->enabled = false;
+        check(!gizmo_visible_for(camNode) && !gizmo_visible_for(nullptr), "no gizmo for disabled or missing nodes");
     }
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
