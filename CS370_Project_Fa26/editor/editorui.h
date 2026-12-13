@@ -4,6 +4,8 @@
 #include "../scene/scenemodel.h"
 #include "../nodes/meshcomponent.h"
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "editorcontroller.h"
 #include "../kitUI/hud.h"
@@ -78,6 +80,9 @@ public:
 
     void rebuild_properties(SceneNode* node);
     void rebuild_scene_graph();
+    void refresh_scene_graph_rows();   // labels, colors and selection highlight, no rebuild
+    void toggle_expanded(SceneNode* node);
+    bool handle_scene_graph_drop(Widget* source, SceneNode* newParent);   // nullptr = top level
 
     void show_save_dialog();
     void confirm_save();
@@ -112,9 +117,22 @@ private:
     Button* saveSceneButton = nullptr;
     Button* cameraModeButton = nullptr;
     Button* lightButton = nullptr;
+    Button* deleteButton = nullptr;
 
 
     Section* sceneGraphSection = nullptr;
+
+    // scene graph tree rows (rebuilt whenever the scene structure revision changes)
+    struct SceneGraphRow {
+        SceneNode* node = nullptr;
+        Button* nameButton = nullptr;
+        Button* enableButton = nullptr;
+    };
+    std::vector<SceneGraphRow> sceneGraphRows;
+    std::unordered_map<const Widget*, SceneNode*> rowNodeByWidget;   // drag sources -> nodes
+    std::unordered_set<const SceneNode*> collapsedNodes;              // view-only state
+    const Scene* lastScene = nullptr;
+    unsigned lastSceneRevision = 0;
 
 
     //file browsers

@@ -34,22 +34,31 @@ void EditorUI::init() {
     addObjectButton->on_press = [this] { add_object(); };
     topbar->add(addObjectButton, 1, 0);
 
+    deleteButton = new Button(140.0f, 40.0f, "Delete");
+    deleteButton->on_press = [this] { delete_selected(); };
+    topbar->add(deleteButton, 2, 0);
+
     loadSceneButton = new Button(140.0f, 40.0f, "Load Scene");
     loadSceneButton->on_press = [this] { sceneBrowser->open_browser(); };
-    topbar->add(loadSceneButton, 2, 0);
+    topbar->add(loadSceneButton, 3, 0);
 
     saveSceneButton = new Button(140.0f, 40.0f, "Save Scene");
     saveSceneButton->on_press = [this] { show_save_dialog(); };
-    topbar->add(saveSceneButton, 3, 0);
+    topbar->add(saveSceneButton, 4, 0);
 
     cameraModeButton = new Button(160.0f, 40.0f, "ORTHO");
     cameraModeButton->on_press = [this] { toggle_camera_mode(); };
-    topbar->add(cameraModeButton, 4, 0);
+    topbar->add(cameraModeButton, 5, 0);
 
     // scene graph
     sceneGraphSection = new Section(HUD::instance().get_screen_width()-220.0f, 75.0f, 220.0f, 0.0f, "Scene Graph");
     sceneGraphPanel = new Panel(200.0f, 0.0f);
+    sceneGraphPanel->gapY = 4.0f;
+    sceneGraphPanel->gapX = 4.0f;
+    // dropping on empty space in the tree moves the node to the top level
+    sceneGraphPanel->on_drop_callback = [this](Widget* source) { return handle_scene_graph_drop(source, nullptr); };
     sceneGraphSection->add(sceneGraphPanel);
+    sceneGraphSection->collapsed = false;
 
     // properties
     propertiesPanel = new Panel(0.0f, 75.0f, 320.0f, 0.0f);
@@ -63,8 +72,8 @@ void EditorUI::init() {
     sceneBrowser->set_filter({".df"});
     sceneBrowser->set_start_location(FileBrowser::StartLocation::CWD);
     sceneBrowser->onFileSelected = [this](const std::string& path) {
-        if (Scene* s = model.get_active_scene())
-            s->load(path);
+        controller.load_scene(path);
+        collapsedNodes.clear();
         rebuild_scene_graph();
     };
 
@@ -104,6 +113,16 @@ void EditorUI::init() {
 }
 
 void EditorUI::update() {
+    // structure changed (add/delete/reparent/load, or a key-driven delete): rebuild the tree
+    const Scene* scene = model.get_active_scene();
+    if (scene != lastScene || (scene && scene->get_revision() != lastSceneRevision))
+        rebuild_scene_graph();
+    refresh_scene_graph_rows();
+
+    // keep the scene graph pinned to the right edge as it grows
+    if (sceneGraphSection)
+        sceneGraphSection->x = static_cast<float>(HUD::instance().get_screen_width()) - sceneGraphSection->w - 8.0f;
+
     SceneNode* current = model.get_selected();
     if (current != lastSelected) {
         lastSelected = current;
@@ -149,17 +168,100 @@ void EditorUI::rebuild_scene_graph() {
         HUD::instance().destroy_widget(cell.widget);
     sceneGraphPanel->cells.clear();
     sceneGraphPanel->children.clear();
+    sceneGraphRows.clear();
+    rowNodeByWidget.clear();
 
     Scene* scene = model.get_active_scene();
+    lastScene = scene;
+    lastSceneRevision = scene ? scene->get_revision() : 0;
     if (!scene) return;
 
-    int row = 0;
-    scene->for_each([&](SceneNode* n) {
-        if (!n) return;
-        auto* b = new Button(200.0f, 32.0f, n->name);
-        b->on_press = [this, n] { select_node(n); };
-        sceneGraphPanel->add(b, 0, row++);
-    });
+    constexpr float INDENT = 28.0f;
+    constexpr float ROW_H = 40.0f;
+
+    // top row: the scene itself; click clears selection, drop moves a node to the top level
+    auto* rootButton = new Button(200.0f, ROW_H, scene->name);
+    rootButton->color = HUD_SECTION;
+    rootButton->on_press = [this] { clear_selection(); };
+    rootButton->on_drop_callback = [this](Widget* source) { return handle_scene_graph_drop(source, nullptr); };
+    sceneGraphPanel->add(rootButton, 0, 0, 4);
+
+    // prune view state for nodes that no longer exist
+    std::unordered_set<const SceneNode*> alive;
+    scene->for_each([&](SceneNode* n) { alive.insert(n); });
+    for (auto it = collapsedNodes.begin(); it != collapsedNodes.end();)
+        it = alive.count(*it) ? std::next(it) : collapsedNodes.erase(it);
+
+    int row = 1;
+    std::function<void(SceneNode*, int)> add_row = [&](SceneNode* n, int depth) {
+        auto dropOnto = [this, n](Widget* source) { return handle_scene_graph_drop(source, n); };
+
+        // indentation + expand/collapse toggle (leaves get a blank of the same size)
+        sceneGraphPanel->add(new Spacer(INDENT * static_cast<float>(depth) + 1.0f, ROW_H), 0, row);
+        const bool expanded = !collapsedNodes.count(n);
+        if (!n->children.empty()) {
+            auto* toggle = new Button(48.0f, ROW_H, expanded ? "v" : ">");
+            toggle->on_press = [this, n] { toggle_expanded(n); };
+            toggle->on_drop_callback = dropOnto;
+            sceneGraphPanel->add(toggle, 1, row);
+        } else {
+            sceneGraphPanel->add(new Spacer(48.0f, ROW_H), 1, row);
+        }
+
+        // enabled checkbox, routed through the controller
+        auto* enable = new Button(48.0f, ROW_H, n->enabled ? "[x]" : "[ ]");
+        enable->on_press = [this, n] { controller.set_node_enabled(n, !n->enabled); };
+        enable->on_drop_callback = dropOnto;
+        sceneGraphPanel->add(enable, 2, row);
+
+        // name: click selects, drag onto another row to reparent
+        auto* nameButton = new Button(160.0f, ROW_H, n->name.empty() ? "(unnamed)" : n->name);
+        nameButton->draggable = true;
+        nameButton->on_press = [this, n] { select_node(n); };
+        nameButton->on_drop_callback = dropOnto;
+        sceneGraphPanel->add(nameButton, 3, row);
+
+        rowNodeByWidget[nameButton] = n;
+        sceneGraphRows.push_back({n, nameButton, enable});
+        ++row;
+
+        if (expanded)
+            for (const auto& child : n->children)
+                add_row(child.get(), depth + 1);
+    };
+    for (const auto& root : scene->roots)
+        add_row(root.get(), 0);
+
+    refresh_scene_graph_rows();
+}
+
+void EditorUI::refresh_scene_graph_rows() {
+    const SceneNode* selected = model.get_selected();
+    for (auto& r : sceneGraphRows) {
+        const std::string label = r.node->name.empty() ? "(unnamed)" : r.node->name;
+        if (r.nameButton->label != label) r.nameButton->set_label(label);
+        r.nameButton->color = (r.node == selected) ? HUD_ACCENT : HUD_BUTTON;
+        // nodes hidden by themselves or an ancestor are drawn muted
+        r.nameButton->textColor = r.node->is_enabled_in_hierarchy() ? TEXT_COLOR : ALT_TEXT_COLOR;
+        r.enableButton->set_label(r.node->enabled ? "[x]" : "[ ]");
+    }
+}
+
+void EditorUI::toggle_expanded(SceneNode* node) {
+    if (!node) return;
+    if (!collapsedNodes.erase(node))
+        collapsedNodes.insert(node);
+    rebuild_scene_graph();
+}
+
+bool EditorUI::handle_scene_graph_drop(Widget* source, SceneNode* newParent) {
+    const auto it = rowNodeByWidget.find(source);
+    if (it == rowNodeByWidget.end()) return false;
+    SceneNode* node = it->second;
+    if (!controller.reparent_node(node, newParent)) return false;
+    if (newParent) collapsedNodes.erase(newParent);   // show the node in its new place
+    rebuild_scene_graph();
+    return true;
 }
 
 void EditorUI::show_save_dialog() {
