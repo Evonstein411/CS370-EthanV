@@ -19,7 +19,7 @@ struct ToolStrip : Panel {
     };
 
     bool vertical = true;
-    float toolW = 76.0f;
+    float toolW = 96.0f;
     float toolH = 30.0f;
     float toolTextSize = 22.0f;
     vmath::vec4 idleColor = vmath::vec4(0.16f, 0.16f, 0.18f, 0.70f);

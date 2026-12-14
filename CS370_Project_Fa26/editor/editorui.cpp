@@ -36,7 +36,7 @@ void EditorUI::init() {
                         [this] { return model.get_active_camera_mode() != CameraMode::ORTHO; });
     toolStrip->add_separator();
     struct GizmoTool { const char* label; GizmoMode mode; };
-    const GizmoTool gizmoTools[] = { {"Move", GizmoMode::Translate}, {"Rot", GizmoMode::Rotate}, {"Scl", GizmoMode::Scale} };
+    const GizmoTool gizmoTools[] = { {"Move", GizmoMode::Translate}, {"Rotate", GizmoMode::Rotate}, {"Scale", GizmoMode::Scale} };
     for (const GizmoTool& t : gizmoTools) {
         const GizmoMode mode = t.mode;
         toolStrip->add_tool(t.label, [this, mode] { controller.set_gizmo_mode(mode); },
