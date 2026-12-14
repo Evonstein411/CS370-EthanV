@@ -121,7 +121,8 @@ void EditorUI::init() {
 
     // content drawer along the bottom; meshes dropped on the viewport become top-level nodes
     drawer.init();
-    // Ctrl+Space shows/hides the content drawer (HUD skips shortcuts while a text field types)
+    // Ctrl+Space shows/hides the content drawer (HUD skips shortcuts while a text field types);
+    // N toggles the Tool Strip (see the View table in build_menus)
     HUD::instance().add_shortcut(GLFW_KEY_SPACE, GLFW_MOD_CONTROL, [this] { drawer.toggle_visible(); });
     drawer.set_view_action(AssetType::Material, [this](const AssetEntry& asset) {
         if (auto material = controller.get_material(asset.path)) materialEditor.open(material);
@@ -173,7 +174,7 @@ void EditorUI::build_menus() {
     // View: every major panel with its open state (read live, so closing with X shows here).
     // One table drives both the menu rows and the panel hotkeys (key 0 = no hotkey). The hotkeys
     // go through HUD shortcuts, so they are ignored while a text field is focused or a modal
-    // dialog is open; C/V/B/N had no other binding.
+    // dialog is open. C/V/B/N had no other binding; the Content Drawer keeps its Ctrl+Space.
     struct ViewToggle {
         const char* label;
         int key;
@@ -185,8 +186,8 @@ void EditorUI::build_menus() {
         {"Scene Graph",     GLFW_KEY_C, "C", [this] { sceneGraphDock->toggle(); },  [this] { return sceneGraphDock->is_open(); }},
         {"Properties",      GLFW_KEY_V, "V", [this] { propertiesDock->toggle(); },  [this] { return propertiesDock->is_open(); }},
         {"Material Editor", GLFW_KEY_B, "B", [this] { toggle_material_panel(); },   [this] { return materialEditor.is_visible(); }},
-        {"Content Drawer",  GLFW_KEY_N, "N", [this] { drawer.toggle_visible(); },   [this] { return drawer.is_visible(); }},
-        {"Tool Strip",      0,          "",  [this] { toolStrip->set_hidden(!toolStrip->hidden); }, [this] { return !toolStrip->hidden; }},
+        {"Content Drawer",  0,          "Ctrl+Space", [this] { drawer.toggle_visible(); }, [this] { return drawer.is_visible(); }},
+        {"Tool Strip",      GLFW_KEY_N, "N", [this] { toolStrip->set_hidden(!toolStrip->hidden); }, [this] { return !toolStrip->hidden; }},
     };
     std::vector<MenuDropdown::Item> viewActions;
     for (const ViewToggle& v : viewToggles) {
