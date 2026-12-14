@@ -17,7 +17,7 @@ void Button::set_enabled(bool newEnabled) {
 }
 
 void Button::fit(const RenderContext& ctx) {
-    if (!label.empty()) {
+    if (autoFit && !label.empty()) {
         w = ctx.text_width(label, textSize) + HUD_PAD_X * 2.0f;
         if (w < 48.0f) w = 48.0f;
         h = textSize + HUD_PAD_Y * 2.0f + 4.0f;

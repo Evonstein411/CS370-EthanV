@@ -3,19 +3,22 @@
 
 #include "widget.h"
 #include "rendercontext.h"
-#include "panel.h"
-#include "button.h"
+#include "popuplist.h"
 #include <string>
 #include <vector>
 #include <functional>
 
+// A value box that opens a PopupList of options (overlay pass, scrolls past maxVisible rows,
+// flips upward near the bottom of the window). Setting onAdd adds a distinct footer row
+// (addLabel) that closes the popup and starts the owner's "create a new one" flow.
 struct Dropdown : Widget {
     std::string label;
     std::vector<std::string> options;
     int* selected = nullptr;
     bool open = false;
-    bool pendingOpen = false;
+    bool pendingOpen = false;     // kept for callers that open on the next draw
     bool enabled = true;
+    int maxVisible = 10;
     float textSize = HUD_FONT;
     float labelW = 0.0f;
     vmath::vec4 color = HUD_DROPFIELD;
@@ -24,7 +27,9 @@ struct Dropdown : Widget {
     vmath::vec4 disabledColor = HUD_DISABLED;
 
     std::function<void(int)> onChange;
-    Panel* popup = nullptr;
+    std::function<void()> onAdd;          // optional footer action
+    std::string addLabel = "+ Add...";
+    PopupList* popup = nullptr;
 
     Dropdown(float w, float h, std::string label,
              const std::vector<std::string>& options, int* selected);
@@ -52,11 +57,13 @@ struct Dropdown : Widget {
     void draw_self(const RenderContext& ctx) override;
     void on_click(float mx, float my) override;
 
-    void open_popup(const RenderContext& ctx);
+    void open_popup();
+    void open_popup(const RenderContext&) { open_popup(); }
     void close_popup();
 
 private:
-    void build_options(const RenderContext& ctx);
+    bool popupDirty = true;
+    void build_options();
 };
 
 #endif

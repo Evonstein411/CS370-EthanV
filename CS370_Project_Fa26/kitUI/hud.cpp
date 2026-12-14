@@ -211,6 +211,15 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
     return consumed;
 }
 
+bool HUD::scroll(float dy) {
+    begin_event();
+    bool consumed = false;
+    for (Widget* w = find_topmost_widget(mouseX, mouseY); w && !consumed; w = w->parent)
+        consumed = w->on_scroll(dy);
+    end_event();
+    return consumed;
+}
+
 bool HUD::cursor(float mx, float my) {
     mouseX = mx;
     mouseY = my;

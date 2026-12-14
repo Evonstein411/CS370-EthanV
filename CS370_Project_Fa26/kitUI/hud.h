@@ -22,6 +22,7 @@ public:
     bool cursor(float mx, float my);
     bool character(unsigned int codepoint);
     bool key(int key, int action);
+    bool scroll(float dy);   // wheel at the last cursor position; bubbles up parents until consumed
 
     void clear_focus();
     bool is_dragging() const { return dragging; }

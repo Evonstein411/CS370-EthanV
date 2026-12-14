@@ -113,7 +113,7 @@ void FileBrowser::clear_list() {
     for (auto& cell : listPanel->cells) {
         if (cell.widget) {
             listPanel->remove_child(cell.widget);
-            delete cell.widget;
+            HUD::instance().destroy_widget(cell.widget);   // deferred while an event is running
         }
     }
     listPanel->cells.clear();

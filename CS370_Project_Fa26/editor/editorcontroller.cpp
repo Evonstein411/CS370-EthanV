@@ -200,6 +200,8 @@ void EditorController::update_gizmo_drag(float mx, float my) {
 }
 
 void EditorController::handle_scroll(double xOffset, double yOffset) {
+    // wheel over a scrollable widget (e.g. a long dropdown popup) scrolls it, not the camera
+    if (HUD::instance().scroll(static_cast<float>(yOffset))) return;
     Camera& cam = model.get_active_camera();
     if (cam.get_mode() != CameraMode::ORTHO) return;
 

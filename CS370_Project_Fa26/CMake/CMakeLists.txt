@@ -158,6 +158,9 @@ set(COMMON_FILES
         ../kitUI/rendercontext.h
         ../kitUI/canvas.cpp
         ../kitUI/dropdown.cpp
+        ../kitUI/popuplist.cpp
+        ../kitUI/menudropdown.cpp
+        ../kitUI/toolstrip.cpp
         ../kitUI/filebrowser.cpp
         ../kitUI/label.cpp
         ../kitUI/panel.cpp
@@ -364,6 +367,9 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/button.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/label.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/dropdown.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/popuplist.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/menudropdown.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/toolstrip.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/scrollpanel.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/section.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/canvas.cpp

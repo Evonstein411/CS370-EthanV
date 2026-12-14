@@ -24,16 +24,8 @@ void Dropdown::set_enabled(bool on) {
 
 void Dropdown::set_options(const std::vector<std::string>& newOptions) {
     options = newOptions;
-    if (popup) {
-        for (auto& cell : popup->cells) {
-            if (cell.widget) {
-                popup->remove_child(cell.widget);
-                delete cell.widget;
-            }
-        }
-        popup->cells.clear();
-        // rebuild will happen on next open/draw when we have a context
-    }
+    popupDirty = true;   // items are rebuilt (through HUD::destroy_widget) on the next open
+    if (open) open_popup();
 }
 
 bool Dropdown::contains(float mx, float my) const {
@@ -69,25 +61,23 @@ std::string Dropdown::currentText() const {
     return options[*selected];
 }
 
-void Dropdown::build_options(const RenderContext& ctx) {
-    if (!popup) return;
-
-    float maxOpt = 0.0f;
-    for (const auto& o : options)
-        maxOpt = std::max(maxOpt, ctx.text_width(o, textSize));
-
-    float boxW = maxOpt + HUD_PAD_X * 2.0f + 24.0f;
-    if (boxW < 100.0f) boxW = 100.0f;
-
-    for (int i = 0; i < static_cast<int>(options.size()); ++i) {
-        auto* b = new Button(boxW, 0.0f, options[i]);
-        b->on_press = [this, i]() {
-            set_selected(i);
-        };
-        b->prefW = boxW;
-        popup->add(b, 0, i, 1, 1, Alignment::STRETCH, Alignment::START);
+void Dropdown::build_options() {
+    if (!popup) {
+        popup = new PopupList();
+        add_child(popup);
     }
-    popup->layout();
+    popup->textSize = textSize;
+    popup->maxVisible = maxVisible;
+    popup->set_items(options, [this](int i) {
+        close_popup();
+        set_selected(i);
+    });
+    popup->set_footer(onAdd ? addLabel : std::string(), [this] {
+        std::function<void()> add = onAdd;   // the flow may rebuild (and destroy) this dropdown
+        close_popup();
+        if (add) add();
+    });
+    popupDirty = false;
 }
 
 void Dropdown::draw_self(const RenderContext& ctx) {
@@ -97,7 +87,7 @@ void Dropdown::draw_self(const RenderContext& ctx) {
     const float ay = abs_y();
 
     if (pendingOpen && !open) {
-        open_popup(ctx);
+        open_popup();
         pendingOpen = false;
     }
 
@@ -117,58 +107,37 @@ void Dropdown::draw_self(const RenderContext& ctx) {
     ctx.draw_string(open ? "^" : "v", boxX + boxW - 22.0f, ay + 6.0f, textSize, textColor);
 }
 
-void Dropdown::open_popup(const RenderContext& ctx) {
-    if (!popup) {
-        popup = new Panel(0.0f, 0.0f);
-        add_child(popup);
-        build_options(ctx);
-    }
-
-    float boxW = w - labelW - HUD_PAD_X;
-    popup->x = labelW;
-    popup->y = h;
-    popup->w = boxW;
-    popup->layout();
-    popup->show();
-    popup->overlay = true;        // drawn above the whole HUD, so later rows can't cover it
-    popup->set_priority(100);
+void Dropdown::open_popup() {
+    if (!popup || popupDirty || (onAdd ? !popup->footer : popup->footer != nullptr))
+        build_options();
+    popup->current = selected ? *selected : -1;
+    popup->open_for(h, labelW, std::max(100.0f, w - labelW - HUD_PAD_X));
     open = true;
 }
 
 void Dropdown::close_popup() {
     open = false;
-    if (popup) {
-        popup->hide();
-        popup->overlay = false;
-    }
-
+    if (popup) popup->close();
 }
 
 void Dropdown::on_click(float /*mx*/, float /*my*/) {
     if (!enabled) return;
-    if (!open) {
-        pendingOpen = true;
-    } else {
-        close_popup();
-    }
+    if (!open) open_popup();
+    else close_popup();
 }
 
 void Dropdown::set_selected(int index) {
+    // rows pull their value into the dropdown every frame, so an unchanged value must not close it
     if (!selected) return;
     if (index < 0 || index >= static_cast<int>(options.size())) return;
-
     if (*selected == index) return;   // no-op if unchanged
 
     *selected = index;
-    if (onChange) onChange(index);
-
     if (open) close_popup();
+    if (onChange) onChange(index);
 }
 
 void Dropdown::set_focused(bool f) {
     if (!f && open)
         close_popup();
 }
-//
-// Created by ethan on 11/23/2026.
-//

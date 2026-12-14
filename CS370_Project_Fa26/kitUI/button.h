@@ -10,6 +10,7 @@
 struct Button : Widget {
     std::string label;
     float textSize = HUD_FONT;
+    bool autoFit = true;   // size to the label each draw; lists and strips turn this off
     std::function<void()> on_press;
     vmath::vec4 color = HUD_BUTTON;
     vmath::vec4 highlightedColor = HUD_HIGHLIGHTED;

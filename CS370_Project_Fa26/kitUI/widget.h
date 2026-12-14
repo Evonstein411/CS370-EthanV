@@ -57,6 +57,7 @@ struct Widget {
     virtual void on_key(int key, int action) {}
     virtual void on_click(float mx, float my) {}
     virtual void on_hover(float mx, float my) {}
+    virtual bool on_scroll(float /*dy*/) { return false; }   // mouse wheel; true = consumed
 
     virtual bool hit(float mx, float my) const;
 
