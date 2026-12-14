@@ -22,12 +22,15 @@ void MenuDropdown::rebuild_popup() {
     std::vector<std::string> labels;
     labels.reserve(items.size());
     for (const Item& it : items) labels.push_back(it.label);
+    std::vector<std::function<bool()>> checks;
+    for (const Item& it : items) checks.push_back(it.checked);
     popup->set_items(labels, [this](int i) {
         // copy first: the action may rebuild menus
         std::function<void()> action = items[static_cast<size_t>(i)].action;
         close_menu();
         if (action) action();
     });
+    popup->set_checks(checks);
     dirty = false;
 }
 

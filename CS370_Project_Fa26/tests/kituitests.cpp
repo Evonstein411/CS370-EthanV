@@ -23,7 +23,7 @@ namespace {
         if (!ok) ++failures;
     }
     struct Box : Widget {
-        explicit Box(float x, float y, float w, float h) : Widget(w, h) { this->x = x; this->y = y; }
+        explicit Box(float x, float y, float w, float h) : Widget(w, h) { this->x = x; this->y = y; prefW = w; prefH = h; }
         void draw_self(const RenderContext&) override {}
     };
 }
@@ -169,6 +169,116 @@ int main() {
     local = true;         // X
     strip->refresh();
     check(strip->tools[3].button->label == "Local" && strip->is_active(3), "toggle label and highlight follow state");
+
+
+    // ---- checkbox --------------------------------------------------------------------------
+    bool flag = false;
+    int changes = 0;
+    bool lastValue = false;
+    auto* cb = new Checkbox(28.0f, &flag);
+    cb->x = 1200.0f; cb->y = 700.0f;
+    cb->on_change = [&](bool v) { ++changes; lastValue = v; };
+    click(cx(cb), cy(cb));
+    check(flag && cb->is_checked() && changes == 1 && lastValue, "checkbox click checks it and reports true");
+    click(cx(cb), cy(cb));
+    check(!flag && changes == 2 && !lastValue, "second click unchecks it and reports false");
+    bool external = true;
+    auto* cb2 = new Checkbox(28.0f);
+    cb2->x = 1250.0f; cb2->y = 700.0f;
+    cb2->getter = [&external] { return external; };
+    cb2->on_change = [&external](bool v) { external = v; };
+    check(cb2->is_checked(), "getter checkbox shows the outside state");
+    click(cx(cb2), cy(cb2));
+    check(!external && !cb2->is_checked(), "getter checkbox writes through on_change");
+
+    // ---- panel chrome: close button + View menu state ------------------------------------
+    DockPanel::set_work_area(70.0f, 960.0f);
+    auto* dp = new DockPanel(100.0f, 100.0f, 300.0f, 200.0f, "Props");
+    dp->content->add(new Box(0, 0, 250, 120), 0, 0);
+    dp->layout();
+    int closes = 0;
+    dp->on_close = [&closes] { ++closes; };
+    auto* view = new MenuDropdown(110.0f, 52.0f, "View");
+    view->x = 520.0f; view->y = 10.0f;
+    view->set_items({{"Props", [dp] { dp->toggle(); }, [dp] { return dp->is_open(); }}});
+    view->open_menu();
+    check(view->popup->item_checked(0), "View menu shows the open panel checked");
+    view->close_menu();
+    const float hh = dp->header_height();
+    click(dp->abs_x() + dp->w - hh * 0.5f, dp->abs_y() + hh * 0.5f);
+    check(!dp->is_open() && closes == 1, "X hides the panel and reports the close");
+    view->open_menu();
+    check(!view->popup->item_checked(0), "View menu check follows a panel closed with X");
+    Button* propsItem = view->popup->items[0];
+    click(cx(propsItem), cy(propsItem));
+    check(dp->is_open(), "View menu item reopens the panel");
+    check(dp->x == 100.0f && dp->y == 100.0f, "reopened panel keeps its position");
+
+    // ---- panel move / resize with clamping --------------------------------------------------
+    auto drag = [&hud](float x0, float y0, float x1, float y1) {
+        hud.mouse_button(x0, y0, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS);
+        hud.cursor(x1, y1);
+        hud.mouse_button(x1, y1, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
+    };
+    drag(dp->abs_x() + 120.0f, dp->abs_y() + hh * 0.5f, dp->abs_x() + 170.0f, dp->abs_y() + hh * 0.5f + 30.0f);
+    check(dp->x == 150.0f && dp->y == 130.0f && dp->userPlaced, "dragging the header moves the panel");
+    drag(dp->abs_x() + 120.0f, dp->abs_y() + hh * 0.5f, -2000.0f, -2000.0f);
+    check(dp->x == 0.0f && dp->y == 70.0f, "move clamps to the left edge and below the top bar");
+    drag(dp->abs_x() + 120.0f, dp->abs_y() + hh * 0.5f, 5000.0f, 5000.0f);
+    check(dp->x + dp->w <= 1640.0f && dp->y + dp->h <= 960.0f, "move clamps inside the bottom-right corner");
+    dp->move_to(200.0f, 150.0f);
+    const float rightEdge = dp->abs_x() + dp->w - 2.0f;
+    drag(rightEdge, dp->abs_y() + dp->h * 0.5f, rightEdge + 100.0f, dp->abs_y() + dp->h * 0.5f);
+    check(!dp->autoSize && dp->w > 300.0f, "dragging the right edge widens the panel");
+    drag(dp->abs_x() + dp->w - 2.0f, dp->abs_y() + dp->h * 0.5f, 99999.0f, dp->abs_y() + dp->h * 0.5f);
+    check(dp->x + dp->w == 1640.0f, "right edge resize clamps to the screen");
+    drag(dp->abs_x() + dp->w - 2.0f, dp->abs_y() + dp->h * 0.5f, -99999.0f, dp->abs_y() + dp->h * 0.5f);
+    check(dp->w == dp->minW, "resize never goes below the minimum width");
+    const float bottomY = dp->abs_y() + dp->h - 2.0f, cornerX = dp->abs_x() + dp->w - 2.0f;
+    drag(cornerX, bottomY, cornerX + 80.0f, bottomY + 60.0f);
+    check(dp->w == dp->minW + 80.0f && dp->h > 200.0f, "corner drag resizes width and height together");
+    drag(dp->abs_x() + dp->w - 2.0f, dp->abs_y() + dp->h - 2.0f, 99999.0f, 99999.0f);
+    check(dp->y + dp->h <= 960.0f, "bottom resize clamps to the work area");
+
+    // ---- docked drawer resize clamping -----------------------------------------------------
+    auto* drawerPanel = new DockPanel(0.0f, 0.0f, 400.0f, 230.0f, "Content");
+    drawerPanel->dock = DockPanel::Dock::Bottom;
+    drawerPanel->autoSize = false;
+    drawerPanel->resizeEdges = DockPanel::EDGE_TOP;
+    drawerPanel->minH = 120.0f;
+    drawerPanel->maxH = 500.0f;
+    drawerPanel->layout();
+    check(drawerPanel->x == 0.0f && drawerPanel->w == 1640.0f && drawerPanel->y == 960.0f - 230.0f, "docked drawer spans the bottom edge");
+    drag(820.0f, drawerPanel->abs_y() + 2.0f, 820.0f, -5000.0f);
+    check(drawerPanel->panelH == 500.0f && drawerPanel->y == 460.0f, "dragging the drawer handle up clamps to the max height");
+    drag(820.0f, drawerPanel->abs_y() + 2.0f, 820.0f, 5000.0f);
+    check(drawerPanel->panelH == 120.0f, "dragging it down clamps to the min height");
+    drawerPanel->set_collapsed(true);
+    check(drawerPanel->h == drawerPanel->header_height() && drawerPanel->panelH == 120.0f, "collapse keeps the remembered height");
+    drawerPanel->set_collapsed(false);
+    drawerPanel->close();
+
+    // ---- scrolling panel body hit-testing --------------------------------------------------
+    auto* list2 = new DockPanel(700.0f, 100.0f, 300.0f, 300.0f, "List");
+    std::vector<Box*> rowsBoxes;
+    for (int i = 0; i < 20; ++i) {
+        auto* b = new Box(0, 0, 200, 40);
+        list2->content->add(b, 0, i);
+        rowsBoxes.push_back(b);
+    }
+    list2->resize_to(300.0f, 300.0f);
+    check(list2->maxScroll > 0.0f, "20 rows in a 300 px panel scroll");
+    check(hud.find_topmost_widget(cx(rowsBoxes[0]), cy(rowsBoxes[0])) == rowsBoxes[0], "visible row in the body is hit");
+    hud.cursor(list2->abs_x() + 100.0f, list2->abs_y() + 150.0f);
+    check(hud.scroll(-2.0f) && list2->scrollOffset == 2.0f * DockPanel::SCROLL_STEP, "wheel over the body scrolls the panel");
+    const float r0x = cx(rowsBoxes[0]), r0y = cy(rowsBoxes[0]);
+    check(r0y < list2->body_y() && hud.find_topmost_widget(r0x, r0y) != rowsBoxes[0], "a row scrolled under the header is not hit");
+    Box* lastRow = rowsBoxes[19];
+    check(cy(lastRow) > list2->abs_y() + list2->h || hud.find_topmost_widget(cx(lastRow), cy(lastRow)) != lastRow, "a row below the body is not hit");
+    list2->scroll_to(list2->maxScroll);
+    check(hud.find_topmost_widget(cx(lastRow), cy(lastRow)) == lastRow, "after scrolling to the end the last row is hit");
+    list2->close();
+    dp->close();
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;

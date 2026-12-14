@@ -1,5 +1,6 @@
 #include "popuplist.h"
 #include "hud.h"
+#include "checkbox.h"
 #include <algorithm>
 #include <cmath>
 
@@ -33,6 +34,18 @@ void PopupList::set_items(const std::vector<std::string>& labels, const std::fun
         items.push_back(b);
     }
     layout();
+}
+
+void PopupList::set_checks(const std::vector<std::function<bool()>>& newChecks) {
+    checks = newChecks;
+    bool any = false;
+    for (const auto& c : checks) any = any || static_cast<bool>(c);
+    for (Button* b : items) b->textInset = any ? row_height() * 0.6f : 0.0f;
+}
+
+bool PopupList::item_checked(int index) const {
+    return index >= 0 && index < static_cast<int>(checks.size()) && checks[static_cast<size_t>(index)] &&
+           checks[static_cast<size_t>(index)]();
 }
 
 void PopupList::set_footer(const std::string& label, const std::function<void()>& onPress) {
@@ -135,6 +148,12 @@ void PopupList::draw_self(const RenderContext& ctx) {
 }
 
 void PopupList::draw_after(const RenderContext& ctx) {
+    for (int i = 0; i < item_count() && i < static_cast<int>(checks.size()); ++i) {
+        const Button* b = items[static_cast<size_t>(i)];
+        if (!checks[static_cast<size_t>(i)] || b->hidden) continue;
+        const float size = row_height() * 0.45f;
+        draw_check_box(ctx, b->abs_x() + HUD_PAD_X, b->abs_y() + (b->h - size) * 0.5f, size, item_checked(i));
+    }
     if (!scrollable() || visibleRows <= 0) return;
     const float trackX = abs_x() + w - pad - scrollbarW;
     const float trackY = abs_y() + pad;

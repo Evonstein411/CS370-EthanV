@@ -5,6 +5,7 @@
 #include "../rendering/geometry.h"  // HUD_VAOs, HUD_ObjBuffers, glyphs, etc.
 #include "../rendering/drawobjects.h"
 #include <vector>
+#include <algorithm>
 #include <../common/GLFWutils.h>                // or whatever GL header you use
 
 // ------------------------------------------------------------------
@@ -15,6 +16,35 @@ float RenderContext::cap_height(float size) const {
     const float baked = -glyphs['H' - 32].yoff;   // pixels above the baseline at the 32px bake
     const float cap = baked > 0.0f ? baked * size / 32.0f : 0.0f;
     return cap > 0.0f ? cap : size * 0.7f;
+}
+
+namespace {
+    struct ClipRect { int x, y, w, h; };   // GL scissor space (bottom-left origin)
+    std::vector<ClipRect> clipStack;
+    void apply_clip() {
+        if (clipStack.empty()) { glDisable(GL_SCISSOR_TEST); return; }
+        const ClipRect& c = clipStack.back();
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(c.x, c.y, std::max(0, c.w), std::max(0, c.h));
+    }
+}
+
+void push_clip_rect(const RenderContext& ctx, float x, float y, float w, float h) {
+    ClipRect c{static_cast<int>(x), static_cast<int>(ctx.screen_height() - (y + h)),
+               static_cast<int>(w), static_cast<int>(h)};
+    if (!clipStack.empty()) {
+        const ClipRect& p = clipStack.back();
+        const int x0 = std::max(c.x, p.x), y0 = std::max(c.y, p.y);
+        const int x1 = std::min(c.x + c.w, p.x + p.w), y1 = std::min(c.y + c.h, p.y + p.h);
+        c = {x0, y0, x1 - x0, y1 - y0};
+    }
+    clipStack.push_back(c);
+    apply_clip();
+}
+
+void pop_clip_rect() {
+    if (!clipStack.empty()) clipStack.pop_back();
+    apply_clip();
 }
 
 vmath::mat4 make_hud_ortho(int width, int height) {

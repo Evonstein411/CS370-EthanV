@@ -120,6 +120,7 @@ Widget* HUD::find_topmost(Widget* w, float mx, float my) {
 
     for (auto it = w->children.rbegin(); it != w->children.rend(); ++it) {
         if (*it && (*it)->overlay) continue;   // overlays are hit-tested first, see find_topmost_widget
+        if (*it && w->child_clipped(*it, mx, my)) continue;   // scrolled out of a clipped body
         if (Widget* hit = find_topmost(*it, mx, my))
             return hit;
     }
@@ -167,6 +168,19 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
     if (action == GLFW_PRESS && button == GLFW_MOUSE_BUTTON_LEFT) {
         Widget* hit = find_topmost_widget(mx, my);
 
+        // open overlays that close on an outside press (e.g. the color picker)
+        for (Widget* o : collect_overlays()) {
+            if (!o->on_outside_click) continue;
+            bool inside = false;
+            for (Widget* p = hit; p && !inside; p = p->parent)
+                inside = (p == o || p == o->parent);
+            if (!inside) o->on_outside_click();
+        }
+        // clicked panels come to the front
+        Widget* root = hit;
+        while (root && root->parent) root = root->parent;
+        if (root && root->raiseOnClick) raise(root);
+
         if (focused && focused != hit)
             focused->set_focused(false);
         focused = hit;
@@ -209,6 +223,31 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
 
     end_event();
     return consumed;
+}
+
+void HUD::raise(Widget* w) {
+    auto it = std::find(widgets.begin(), widgets.end(), w);
+    if (it == widgets.end() || it + 1 == widgets.end()) return;
+    widgets.erase(it);
+    widgets.push_back(w);
+}
+
+void HUD::add_shortcut(int key, int mods, std::function<void()> action) {
+    shortcuts.push_back({key, mods, std::move(action)});
+}
+
+bool HUD::run_shortcut(int key, int action, int mods) {
+    if (action != GLFW_PRESS) return false;
+    if (focused && focused->is_focused()) return false;   // typing into a text field
+    constexpr int MOD_MASK = GLFW_MOD_SHIFT | GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER;
+    for (const Shortcut& s : shortcuts)
+        if (s.key == key && s.mods == (mods & MOD_MASK)) {
+            begin_event();
+            s.action();
+            end_event();
+            return true;
+        }
+    return false;
 }
 
 bool HUD::scroll(float dy) {

@@ -24,7 +24,9 @@ struct Widget {
     bool stretched = false;
     bool pendingDelete = false;
     int priority = 0;
-    bool overlay = false;   // drawn on top of the whole HUD in the overlay pass, still a child for layout/hits
+    bool overlay = false;
+    bool raiseOnClick = false;   // top-level widgets with this come to the front when clicked
+    std::function<void()> on_outside_click;   // open overlays: a press outside it and its parent   // drawn on top of the whole HUD in the overlay pass, still a child for layout/hits
 
     std::function<void(float, float)> on_drag_callback;
     std::function<void()> on_release_callback;
@@ -58,6 +60,8 @@ struct Widget {
     virtual void on_click(float mx, float my) {}
     virtual void on_hover(float mx, float my) {}
     virtual bool on_scroll(float /*dy*/) { return false; }   // mouse wheel; true = consumed
+    // true when this child must not be hit at (mx, my), e.g. it is scrolled out of a clipped body
+    virtual bool child_clipped(const Widget* /*child*/, float /*mx*/, float /*my*/) const { return false; }
 
     virtual bool hit(float mx, float my) const;
 

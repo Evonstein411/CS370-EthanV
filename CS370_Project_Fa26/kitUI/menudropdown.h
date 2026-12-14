@@ -14,6 +14,7 @@ struct MenuDropdown : Button {
     struct Item {
         std::string label;
         std::function<void()> action;
+        std::function<bool()> checked;   // optional: a check item showing this state
     };
 
     std::vector<Item> items;

@@ -33,4 +33,8 @@ struct RenderContext {
 
 vmath::mat4 make_hud_ortho(int width, int height);
 
+// Nested clipping (GL scissor) in top-left HUD coordinates; each push intersects the current clip.
+void push_clip_rect(const RenderContext& ctx, float x, float y, float w, float h);
+void pop_clip_rect();
+
 #endif //CS370_FA26_RENDERCONTEXT_H

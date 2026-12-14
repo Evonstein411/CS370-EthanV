@@ -33,6 +33,10 @@ struct PopupList : Panel {
     void set_items(const std::vector<std::string>& labels, const std::function<void(int)>& onPick);
     void set_footer(const std::string& label, const std::function<void()>& onPress);   // empty label removes it
     void clear_items();
+    // optional per-item check state (menus): a check box is drawn left of those items
+    void set_checks(const std::vector<std::function<bool()>>& newChecks);
+    bool item_checked(int index) const;
+    std::vector<std::function<bool()>> checks;
 
     // Opens below an owner (this popup's parent) of height ownerH, localX from its left edge.
     void open_for(float ownerH, float localX, float width);

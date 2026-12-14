@@ -22,7 +22,12 @@ public:
     bool cursor(float mx, float my);
     bool character(unsigned int codepoint);
     bool key(int key, int action);
-    bool scroll(float dy);   // wheel at the last cursor position; bubbles up parents until consumed
+    bool scroll(float dy);
+    void raise(Widget* w);   // a top-level widget to the front of its priority band
+    // Keyboard shortcuts (e.g. Ctrl+Space). Run by the app after HUD::key, never while a text
+    // field has focus. mods are GLFW_MOD_* bits.
+    void add_shortcut(int key, int mods, std::function<void()> action);
+    bool run_shortcut(int key, int action, int mods);   // wheel at the last cursor position; bubbles up parents until consumed
 
     void clear_focus();
     bool is_dragging() const { return dragging; }
@@ -38,6 +43,8 @@ public:
 private:
     HUD() = default;
 
+    struct Shortcut { int key; int mods; std::function<void()> action; };
+    std::vector<Shortcut> shortcuts;
     int screenW = 0;
     int screenH = 0;
 
