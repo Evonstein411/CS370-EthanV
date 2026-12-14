@@ -663,35 +663,39 @@ int main() {
         check(fb->is_browser_open() && fb->overlay, "the file browser opens as an overlay panel");
         std::vector<std::string> names;
         for (const auto& e : fb->entries) names.push_back(e.name);
-        check(names == std::vector<std::string>({"Alpha", "beta", "x.png", "Y.PNG"}),
+        check(names == std::vector<std::string>({"..", "Alpha", "beta", "x.png", "Y.PNG"}),
               "folders first, then files passing the (case-insensitive) filter, sorted; dot files hidden");
         check(fb->filterLabel->label == "Filter: .png", "the active filter is shown");
         check(fb->x + fb->w <= 1640.0f && fb->y >= 0.0f, "it opens inside the window");
         // single click selects, a second click on the same row is a double-click
-        Button* alpha = fb->entries[0].button;
+        Button* alpha = fb->entries[1].button;
         click(cx(alpha), cy(alpha));
         check(fb->selectedPath == (tmp / "Alpha").string() && fb->openButton->enabled && fb->is_browser_open(),
               "a click selects without navigating or closing");
         click(cx(alpha), cy(alpha));
         check(stdfs::path(fb->currentPath) == tmp / "Alpha" && fb->selectedPath.empty(), "double-clicking a folder opens it");
-        check(fb->entries.size() == 2 && fb->entries[0].name == "inner" && fb->entries[1].name == "deep.png", "the subfolder is listed");
+        check(fb->entries.size() == 3 && fb->entries[1].name == "inner" && fb->entries[2].name == "deep.png", "the subfolder is listed");
         // breadcrumb: the last-but-one crumb is the test folder
         Button* crumb = static_cast<Button*>(fb->crumbs->cells[fb->crumbs->cells.size() - 2].widget);
         check(crumb->label == "desertfox_browser_test", "the breadcrumb lists every folder of the path");
         click(cx(crumb), cy(crumb));
         check(stdfs::path(fb->currentPath) == tmp, "clicking a breadcrumb navigates there");
-        click(cx(fb->upButton), cy(fb->upButton));
-        check(stdfs::path(fb->currentPath) == tmp.parent_path(), "Up goes to the parent folder");
+        check(fb->entries[0].parentLink && fb->entries[0].button->label == "..", "a subfolder lists .. first");
+        Button* dotdot = fb->entries[0].button;
+        click(cx(dotdot), cy(dotdot));
+        check(fb->selectedPath == tmp.parent_path().string() && stdfs::path(fb->currentPath) == tmp, "a click on .. selects it like a folder");
+        click(cx(dotdot), cy(dotdot));
+        check(stdfs::path(fb->currentPath) == tmp.parent_path(), "double-clicking .. opens the parent folder");
         fb->navigate(tmp.string());
         // pick a file with Open
-        Button* xpng = fb->entries[2].button;
+        Button* xpng = fb->entries[3].button;
         click(cx(xpng), cy(xpng));
         click(cx(fb->openButton), cy(fb->openButton));
         check(picked == (tmp / "x.png").string() && !fb->is_browser_open(), "Open picks the selected file and closes");
         picked.clear();
         fb->open_browser();
         check(stdfs::path(fb->currentPath) == tmp, "reopening continues in the last folder");
-        Button* ypng = fb->entries[3].button;
+        Button* ypng = fb->entries[4].button;
         click(cx(ypng), cy(ypng));
         click(cx(ypng), cy(ypng));
         check(picked == (tmp / "Y.PNG").string() && !fb->is_browser_open(), "double-clicking a file picks it");
@@ -719,7 +723,32 @@ int main() {
         check(!fb->is_browser_open() && picked.empty(), "X closes without picking");
         fb->set_filter({});
         fb->open_browser(tmp.string());
-        check(fb->entries.size() == 5, "without a filter every visible file is listed");
+        check(fb->entries.size() == 6, "without a filter every visible file is listed (plus ..)");
+        // rooted browser (asset browsing): stops at its root, no "..", folders stay selectable
+        fb->rootPath = tmp.string();
+        fb->open_browser((tmp / "Alpha" / "inner").string());
+        for (int i = 0; i < 6; ++i) fb->go_up();
+        check(fb->at_root() && stdfs::path(fb->currentPath) == tmp, "repeated Up stops at the root");
+        check(!fb->entries.empty() && !fb->entries[0].parentLink, "the root has no .. entry");
+        Button* alpha2 = fb->entries[0].button;
+        click(cx(alpha2), cy(alpha2));
+        check(fb->selectedPath == (tmp / "Alpha").string(), "folders stay selectable at the root");
+        click(cx(alpha2), cy(alpha2));
+        check(stdfs::path(fb->currentPath) == tmp / "Alpha" && fb->entries[0].parentLink, "and open normally");
+        fb->navigate(tmp.parent_path().string());
+        check(stdfs::path(fb->currentPath) == tmp / "Alpha", "navigating above the root is refused");
+        check(fb->crumbs->drawBackground && fb->crumbs->cells.size() == 2, "the path bar has its own background and starts at the root");
+        // unrooted (imports): the file system root is the limit
+        fb->rootPath.clear();
+        fb->navigate("/");
+        for (int i = 0; i < 3; ++i) fb->go_up();
+        check(fb->currentPath == "/" && fb->at_root() && (fb->entries.empty() || !fb->entries[0].parentLink), "imports stop at the file system root");
+        bool selectable = false;
+        for (const auto& e : fb->entries)
+            if (e.folder && e.button) { click(cx(e.button), cy(e.button)); selectable = fb->selectedPath == e.path; break; }
+        check(selectable, "folders at the file system root stay selectable");
+        fb->navigate("/tmp/../tmp/");
+        check(fb->currentPath == "/tmp", "paths are normalized");
         fb->close_browser();
         stdfs::remove_all(tmp);
     }

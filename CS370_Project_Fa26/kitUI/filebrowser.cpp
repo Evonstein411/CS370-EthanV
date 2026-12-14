@@ -1,5 +1,6 @@
 #include "filebrowser.h"
 #include "hud.h"
+#include "spacer.h"
 #include "../common/GLFWutils.h"
 #include <algorithm>
 #include <cctype>
@@ -24,25 +25,47 @@ FileBrowser::FileBrowser() : DockPanel(0.0f, 0.0f, 660.0f, 540.0f, "Open File") 
 
     Panel* header = header_extras();
     header->gapX = 4.0f;
-    upButton = new Button(56.0f, 36.0f, "Up");
-    upButton->textSize = ROW_TEXT;
-    upButton->on_press = [this] { go_up(); };
-    header->add(upButton, 0, 0);
     openButton = new Button(70.0f, 36.0f, "Open");
     openButton->textSize = ROW_TEXT;
     openButton->on_press = [this] { open_selected(); };
-    header->add(openButton, 1, 0);
+    header->add(openButton, 0, 0);
     filterLabel = new Label(120.0f, 36.0f, "");
     filterLabel->textSize = 20.0f;
     filterLabel->color = vmath::vec4(0.0f, 0.0f, 0.0f, 0.0f);
     filterLabel->textColor = ALT_TEXT_COLOR;
-    header->add(filterLabel, 2, 0);
+    header->add(filterLabel, 1, 0);
 
     content->gapY = 2.0f;
     content->padY = 4.0f;
     hide();
-    currentPath = get_default_path();
+    currentPath = normalize(get_default_path());
     set_filter({});
+}
+
+std::string FileBrowser::normalize(const std::string& path) {
+    std::error_code ec;
+    fs::path p = fs::absolute(path.empty() ? fs::path(".") : fs::path(path), ec).lexically_normal();
+    std::string out = p.string();
+    while (out.size() > 1 && (out.back() == '/' || out.back() == '\\') && fs::path(out).parent_path() != fs::path(out))
+        out.pop_back();
+    return out;
+}
+
+std::string FileBrowser::root() const {
+    if (!rootPath.empty()) return normalize(rootPath);
+    return normalize(currentPath.empty() ? std::string("/") : fs::path(normalize(currentPath)).root_path().string());
+}
+
+bool FileBrowser::inside_root(const std::string& path) const {
+    const std::string r = root();
+    const std::string p = normalize(path);
+    if (p == r) return true;
+    const std::string prefix = (r.back() == '/' || r.back() == '\\') ? r : r + "/";
+    return p.rfind(prefix, 0) == 0;
+}
+
+bool FileBrowser::at_root() const {
+    return normalize(currentPath) == root();
 }
 
 std::string FileBrowser::get_default_path() const {
@@ -83,8 +106,8 @@ std::vector<FileBrowser::Entry> FileBrowser::read_folder(const std::string& fold
         const std::string name = p.filename().string();
         if (name.empty() || name[0] == '.') continue;   // hidden files and folders
         std::error_code typeEc;
-        if (it->is_directory(typeEc)) folders.push_back({p.string(), name, true, nullptr});
-        else if (it->is_regular_file(typeEc) && passes_filter(p)) files.push_back({p.string(), name, false, nullptr});
+        if (it->is_directory(typeEc)) folders.push_back({p.string(), name, true, false, nullptr});
+        else if (it->is_regular_file(typeEc) && passes_filter(p)) files.push_back({p.string(), name, false, false, nullptr});
     }
     auto byName = [](const Entry& a, const Entry& b) { return lower(a.name) < lower(b.name); };
     std::sort(folders.begin(), folders.end(), byName);
@@ -95,8 +118,10 @@ std::vector<FileBrowser::Entry> FileBrowser::read_folder(const std::string& fold
 
 void FileBrowser::open_browser(const std::string& startPath) {
     std::error_code ec;
-    if (!startPath.empty() && fs::is_directory(startPath, ec)) currentPath = startPath;
-    else if (currentPath.empty() || !fs::is_directory(currentPath, ec)) currentPath = get_default_path();
+    if (!startPath.empty() && fs::is_directory(startPath, ec) && inside_root(startPath)) currentPath = normalize(startPath);
+    else if (currentPath.empty() || !fs::is_directory(currentPath, ec) || !inside_root(currentPath))
+        currentPath = inside_root(get_default_path()) ? normalize(get_default_path()) : root();
+    else currentPath = normalize(currentPath);
     selectedPath.clear();
     lastClickTime = -1.0;
     open();
@@ -118,9 +143,8 @@ void FileBrowser::close_browser() {
 
 void FileBrowser::navigate(const std::string& folder) {
     std::error_code ec;
-    if (!fs::is_directory(folder, ec)) return;
-    currentPath = fs::path(folder).lexically_normal().string();
-    if (currentPath.size() > 1 && (currentPath.back() == '/' || currentPath.back() == '\\')) currentPath.pop_back();
+    if (folder.empty() || !fs::is_directory(folder, ec) || !inside_root(folder)) return;
+    currentPath = normalize(folder);
     selectedPath.clear();
     lastClickTime = -1.0;
     refresh();
@@ -129,7 +153,8 @@ void FileBrowser::navigate(const std::string& folder) {
 }
 
 void FileBrowser::go_up() {
-    const fs::path p(currentPath);
+    if (at_root()) return;   // the root has no parent here (pressing Up again is a no-op)
+    const fs::path p(normalize(currentPath));
     if (p.has_parent_path() && p.parent_path() != p) navigate(p.parent_path().string());
 }
 
@@ -176,14 +201,16 @@ const FileBrowser::Entry* FileBrowser::find_entry(const std::string& path) const
 
 void FileBrowser::rebuild_crumbs() {
     crumbs = new Panel(0.0f, 0.0f);
-    crumbs->drawBackground = false;
-    crumbs->padX = 0.0f;
-    crumbs->padY = 0.0f;
+    crumbs->drawBackground = true;           // the path bar has its own background
+    crumbs->color = PATH_BAR_COLOR;
+    crumbs->padX = 4.0f;
+    crumbs->padY = 3.0f;
     crumbs->gapX = 2.0f;
     std::vector<fs::path> chain;
-    for (fs::path p(currentPath); !p.empty(); p = p.parent_path()) {
+    const std::string top = root();
+    for (fs::path p(normalize(currentPath)); !p.empty(); p = p.parent_path()) {
         chain.push_back(p);
-        if (p.parent_path() == p) break;
+        if (p.string() == top || p.parent_path() == p) break;   // the breadcrumb starts at the root
     }
     std::reverse(chain.begin(), chain.end());
     int col = 0;
@@ -201,18 +228,28 @@ void FileBrowser::rebuild_crumbs() {
     crumbs->layout();   // nested panels are not laid out by their parent's grid
     crumbs->prefW = crumbs->w;
     crumbs->prefH = crumbs->h;
-    content->add(crumbs, 0, 0);
+    content->add(crumbs, 0, 0, 1, 1, Alignment::STRETCH, Alignment::START);
+    content->add(new Spacer(10.0f, PATH_GAP), 0, 1);   // the list starts a little below the bar
 }
 
 void FileBrowser::refresh() {
     clear_content();
     entries = read_folder(currentPath);
+    if (!at_root()) {
+        // ".." first: the parent folder, selectable and opened like any folder
+        Entry up;
+        up.path = fs::path(normalize(currentPath)).parent_path().string();
+        up.name = "..";
+        up.folder = true;
+        up.parentLink = true;
+        entries.insert(entries.begin(), up);
+    }
     rebuild_crumbs();
-    int row = 1;
+    int row = 2;
     float widest = 300.0f;
     for (const Entry& e : entries) widest = std::max(widest, measure_text(e.name + "/", ROW_TEXT) + HUD_PAD_X * 2.0f + 8.0f);
     for (Entry& e : entries) {
-        auto* b = new Button(widest, ROW_H, e.folder ? e.name + "/" : e.name);
+        auto* b = new Button(widest, ROW_H, e.parentLink ? std::string("..") : (e.folder ? e.name + "/" : e.name));
         b->autoFit = false;
         b->align = Button::TextAlign::Left;
         b->textSize = ROW_TEXT;
@@ -238,8 +275,4 @@ void FileBrowser::update_buttons() {
         e.button->color = e.path == selectedPath ? HUD_ACCENT : (e.folder ? FOLDER_COLOR : HUD_FIELD);
     }
     if (openButton) openButton->set_enabled(!selectedPath.empty());
-    if (upButton) {
-        const fs::path p(currentPath);
-        upButton->set_enabled(p.has_parent_path() && p.parent_path() != p);
-    }
 }

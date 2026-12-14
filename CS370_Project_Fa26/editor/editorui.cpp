@@ -78,6 +78,7 @@ void EditorUI::init() {
     sceneBrowser->set_filter({".df"});
     sceneBrowser->set_start_location(FileBrowser::StartLocation::CWD);
     sceneBrowser->currentPath = SCENES_DIR;   // first open shows the project's scenes
+    sceneBrowser->rootPath = ASSETS_ROOT;     // asset browsing stays inside the assets folder
     sceneBrowser->onFileSelected = [this](const std::string& path) {
         controller.load_scene(path);
         collapsedNodes.clear();

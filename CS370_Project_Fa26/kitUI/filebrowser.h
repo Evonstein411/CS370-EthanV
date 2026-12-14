@@ -13,10 +13,12 @@ namespace fs = std::filesystem;
 
 // File picker with the shared DockPanel chrome: move by the header, resize from edges and
 // corners, X (or Escape) closes. Drawn as an overlay so it stays above the editor panels.
-//   header: Up, Open and the active filter
-//   body:   a breadcrumb (each folder of the path navigates), then the folder's entries:
-//           folders first, then files that pass the extension filter, both sorted by name;
-//           dot files are hidden.
+//   header: Open and the active filter
+//   body:   a path bar (breadcrumb on its own background; each folder navigates), a gap, then
+//           ".." (the parent, hidden at the root), folders, then files that pass the extension
+//           filter, sorted by name; dot files are hidden.
+// Paths are kept absolute and normalized. The root is rootPath when set (e.g. the assets folder
+// for asset browsing), otherwise the file system root (imports); navigation never leaves it.
 // Click selects, double-click opens a folder or picks a file, Open does the same for the
 // selection. Picking calls onFileSelected(path) and closes the browser. The last folder is
 // remembered, so reopening continues where the user was.
@@ -27,9 +29,9 @@ struct FileBrowser : DockPanel {
     std::string currentPath;                 // folder being shown
     std::string selectedPath;                // highlighted entry, "" for none
     std::vector<std::string> allowedExtensions;   // lowercase with dot; empty = any file
+    std::string rootPath;                    // highest folder reachable; "" = file system root
     std::function<void(const std::string& path)> onFileSelected;
 
-    Button* upButton = nullptr;
     Button* openButton = nullptr;
     Label* filterLabel = nullptr;
     Panel* crumbs = nullptr;                 // breadcrumb row (body row 0)
@@ -38,6 +40,7 @@ struct FileBrowser : DockPanel {
         std::string path;
         std::string name;
         bool folder = false;
+        bool parentLink = false;             // the ".." row
         Button* button = nullptr;
     };
     std::vector<Entry> entries;              // rows shown, in order
@@ -45,6 +48,8 @@ struct FileBrowser : DockPanel {
     static constexpr double DOUBLE_CLICK_SECONDS = 0.35;
     static constexpr float ROW_H = 36.0f;
     static constexpr float ROW_TEXT = 24.0f;
+    static constexpr float PATH_GAP = 8.0f;                         // space between path bar and list
+    static inline const vmath::vec4 PATH_BAR_COLOR{0.16f, 0.13f, 0.10f, 0.95f};
 
     FileBrowser();
 
@@ -57,8 +62,12 @@ struct FileBrowser : DockPanel {
     void close_browser();
     bool is_browser_open() const { return !hidden; }
 
-    void navigate(const std::string& folder);   // show folder (ignored if it is not one)
-    void go_up();
+    void navigate(const std::string& folder);   // show folder (ignored if not a folder or outside the root)
+    void go_up();                                // parent folder; does nothing at the root
+    bool at_root() const;
+    std::string root() const;                    // normalized rootPath, or the file system root
+    static std::string normalize(const std::string& path);   // absolute, normalized, no trailing slash
+    bool inside_root(const std::string& path) const;
     void select(const std::string& path);
     void activate(const std::string& path);      // folder: open it; file: pick it
     void open_selected();                        // the Open button
