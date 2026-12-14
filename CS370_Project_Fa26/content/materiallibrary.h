@@ -38,6 +38,17 @@ public:
     std::string to_full(const std::string& relativePath) const;
     std::vector<std::string> list_material_files() const;   // relative paths of every .dfmat under root
     size_t cached_count() const { return cache.size(); }
+    bool is_cached(const std::string& path) const { return cache.count(to_relative(path)) > 0; }
+    std::vector<std::shared_ptr<Material>> cached_materials() const;
+
+    // After a file rename: the cached instance (if any) moves to the new key and path, so every
+    // mesh holding it follows. Returns it, or nullptr when it was not loaded.
+    std::shared_ptr<Material> rename_entry(const std::string& oldPath, const std::string& newPath);
+    void forget(const std::string& path);   // drop from the cache (file deleted); holders keep their copy
+    // Texture paths (layers and normal map) equal to oldPath become newPath in cached materials
+    // (saved, marked changed) and, with includeFiles, in .dfmat files that are not loaded.
+    // Also used for "camera:<node>" layer paths when a camera node is renamed. Returns materials changed.
+    int replace_texture_reference(const std::string& oldPath, const std::string& newPath, bool includeFiles);
     void clear() { cache.clear(); fallback.reset(); }
 
 private:

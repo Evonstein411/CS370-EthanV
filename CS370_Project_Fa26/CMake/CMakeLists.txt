@@ -191,6 +191,7 @@ set(COMMON_FILES
         ../content/materialasset.cpp
         ../content/materiallibrary.h
         ../content/materiallibrary.cpp
+        ../content/assetops.cpp
         ../rendering/materialshaders.h
         ../rendering/materialshaders.cpp
         ../rendering/materialrenderer.h
@@ -358,6 +359,7 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../content/assetdatabase.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../content/materialasset.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../content/materiallibrary.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/assetops.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/materialshaders.cpp
     )
     target_compile_features(DesertFoxAssetTests PRIVATE cxx_std_17)

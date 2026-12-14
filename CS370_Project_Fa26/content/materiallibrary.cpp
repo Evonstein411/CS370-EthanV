@@ -77,6 +77,56 @@ bool MaterialLibrary::reload(Material& material) {
     return true;
 }
 
+std::vector<std::shared_ptr<Material>> MaterialLibrary::cached_materials() const {
+    std::vector<std::shared_ptr<Material>> out;
+    for (const auto& [key, m] : cache) out.push_back(m);
+    return out;
+}
+
+std::shared_ptr<Material> MaterialLibrary::rename_entry(const std::string& oldPath, const std::string& newPath) {
+    const std::string oldRel = to_relative(oldPath), newRel = to_relative(newPath);
+    const auto it = cache.find(oldRel);
+    if (it == cache.end()) return nullptr;
+    std::shared_ptr<Material> m = it->second;
+    cache.erase(it);
+    m->relativePath = newRel;
+    cache[newRel] = m;
+    return m;
+}
+
+void MaterialLibrary::forget(const std::string& path) {
+    cache.erase(to_relative(path));
+}
+
+namespace {
+    bool replace_in(MaterialAsset& data, const std::string& oldPath, const std::string& newPath) {
+        bool changed = false;
+        for (TextureLayer& layer : data.layers)
+            if (layer.texture == oldPath) { layer.texture = newPath; changed = true; }
+        if (data.normalMap == oldPath) { data.normalMap = newPath; changed = true; }
+        return changed;
+    }
+}
+
+int MaterialLibrary::replace_texture_reference(const std::string& oldPath, const std::string& newPath, bool includeFiles) {
+    int changed = 0;
+    for (auto& [key, m] : cache) {
+        if (!replace_in(m->data, oldPath, newPath)) continue;
+        m->mark_changed();
+        save(*m);
+        ++changed;
+    }
+    if (!includeFiles) return changed;
+    for (const std::string& rel : list_material_files()) {
+        if (cache.count(rel)) continue;
+        MaterialAsset data;
+        if (!data.load(to_full(rel)) || !replace_in(data, oldPath, newPath)) continue;
+        data.save(to_full(rel));
+        ++changed;
+    }
+    return changed;
+}
+
 std::vector<std::string> MaterialLibrary::list_material_files() const {
     std::vector<std::string> out;
     std::error_code ec;
