@@ -137,7 +137,6 @@ void MaterialEditor::Row::pull() {
     for (int c = 0; c < 4; ++c)
         if (tfColor[c] && !tfColor[c]->is_focused()) tfColor[c]->set_text(format_float(v4[c], 2));
     if (tfString && !tfString->is_focused()) tfString->set_text(str);
-    if (toggle) toggle->set_label(b ? "[x]" : "[ ]");
     if (dropdown && !dropdown->is_focused()) dropdown->set_selected(i);
 }
 
@@ -305,8 +304,8 @@ void MaterialEditor::rebuild() {
                 break;
             }
             case PropertyType::Bool: {
-                auto* b = new Button(60.0f, 28.0f, row.b ? "[x]" : "[ ]");
-                b->on_press = [r] { r->b = !r->b; r->push(); };
+                auto* b = new Checkbox(28.0f, &row.b);
+                b->on_change = [r](bool) { r->push(); };
                 content->add(b, column++, gridRow);
                 row.toggle = b;
                 break;

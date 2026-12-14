@@ -146,7 +146,7 @@ private:
     struct SceneGraphRow {
         SceneNode* node = nullptr;
         Button* nameButton = nullptr;
-        Button* enableButton = nullptr;
+        Checkbox* enableBox = nullptr;
     };
     std::vector<SceneGraphRow> sceneGraphRows;
     std::unordered_map<const Widget*, SceneNode*> rowNodeByWidget;   // drag sources -> nodes

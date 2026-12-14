@@ -11,6 +11,12 @@
 // Orthographic projection for the HUD pass
 // Origin at top-left, y increases downward (matches current widget code)
 // ------------------------------------------------------------------
+float RenderContext::cap_height(float size) const {
+    const float baked = -glyphs['H' - 32].yoff;   // pixels above the baseline at the 32px bake
+    const float cap = baked > 0.0f ? baked * size / 32.0f : 0.0f;
+    return cap > 0.0f ? cap : size * 0.7f;
+}
+
 vmath::mat4 make_hud_ortho(int width, int height) {
     return vmath::ortho(0.0f, static_cast<float>(width),
                         static_cast<float>(height), 0.0f,

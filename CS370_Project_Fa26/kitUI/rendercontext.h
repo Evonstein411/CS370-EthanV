@@ -25,6 +25,10 @@ struct RenderContext {
     void draw_string(const std::string& text, float x, float y, float size,
                      const vmath::vec4& color = TEXT_COLOR) const;
     float text_width(const std::string& text, float size) const;
+    // Height of capital letters above the baseline (from the baked font, 0.7*size if unknown).
+    // draw_string(y) puts the baseline at y + size, so a label centered in a box of height h
+    // at top boxY is drawn at y = boxY + (h + cap_height(size)) / 2 - size.
+    float cap_height(float size) const;
 };
 
 vmath::mat4 make_hud_ortho(int width, int height);

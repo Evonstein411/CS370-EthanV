@@ -26,6 +26,7 @@ void PopupList::set_items(const std::vector<std::string>& labels, const std::fun
     for (int i = 0; i < static_cast<int>(labels.size()); ++i) {
         auto* b = new Button(0.0f, row_height(), labels[static_cast<size_t>(i)]);
         b->autoFit = false;
+        b->align = Button::TextAlign::Left;
         b->textSize = textSize;
         b->on_press = [onPick, i] { if (onPick) onPick(i); };
         add_child(b);

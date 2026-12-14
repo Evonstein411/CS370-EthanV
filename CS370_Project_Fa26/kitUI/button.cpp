@@ -1,6 +1,7 @@
 #include "button.h"
 #include "hud.h"          // for colors / constants if not already visible
 #include "rendercontext.h"
+#include <algorithm>
 
 Button::Button(float w, float h, std::string label)
     : Widget(w, h), label(std::move(label)) {
@@ -39,7 +40,12 @@ void Button::draw_self(const RenderContext& ctx) {
         drawColor = highlightedColor;
 
     ctx.draw_solid_quad(drawColor, model);
-    ctx.draw_string(label, abs_x() + HUD_PAD_X, abs_y() + HUD_PAD_Y, textSize, textColor);
+    // center on the cap height so labels sit in the middle whatever the button height
+    const float textY = abs_y() + (h + ctx.cap_height(textSize)) * 0.5f - textSize;
+    float textX = abs_x() + HUD_PAD_X + textInset;
+    if (align == TextAlign::Center)
+        textX = std::max(textX, abs_x() + (w - ctx.text_width(label, textSize)) * 0.5f);
+    ctx.draw_string(label, textX, textY, textSize, textColor);
 }
 
 void Button::on_click(float /*mx*/, float /*my*/) {

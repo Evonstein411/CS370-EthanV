@@ -42,7 +42,7 @@ private:
         TextField<float>* tfFloat = nullptr;
         TextField<float>* tfColor[4] = {nullptr, nullptr, nullptr, nullptr};
         TextField<std::string>* tfString = nullptr;
-        Button* toggle = nullptr;
+        Checkbox* toggle = nullptr;
         Dropdown* dropdown = nullptr;
         void pull();
         void push();

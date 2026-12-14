@@ -347,8 +347,9 @@ void EditorUI::rebuild_scene_graph() {
         }
 
         // enabled checkbox, routed through the controller
-        auto* enable = new Button(48.0f, ROW_H, n->enabled ? "[x]" : "[ ]");
-        enable->on_press = [this, n] { controller.set_node_enabled(n, !n->enabled); };
+        auto* enable = new Checkbox(ROW_H);
+        enable->getter = [n] { return n->enabled; };
+        enable->on_change = [this, n](bool on) { controller.set_node_enabled(n, on); };
         enable->on_drop_callback = dropOnto;
         sceneGraphPanel->add(enable, 2, row);
 
@@ -381,7 +382,6 @@ void EditorUI::refresh_scene_graph_rows() {
         r.nameButton->color = (r.node == selected) ? HUD_ACCENT : HUD_BUTTON;
         // nodes hidden by themselves or an ancestor are drawn muted
         r.nameButton->textColor = r.node->is_enabled_in_hierarchy() ? TEXT_COLOR : ALT_TEXT_COLOR;
-        r.enableButton->set_label(r.node->enabled ? "[x]" : "[ ]");
     }
 }
 
@@ -546,9 +546,8 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                 break;
             }
             case PropertyType::Bool: {
-                auto* b = new Button(60.0f, 28.0f, row.b ? "[x]" : "[ ]");
-                b->on_press = [this, rowIndex] {
-                    rows[rowIndex].b = !rows[rowIndex].b;
+                auto* b = new Checkbox(28.0f, &rows[rowIndex].b);
+                b->on_change = [this, rowIndex](bool) {
                     rows[rowIndex].push();
                     rebuild_properties(model.get_selected());
                 };
