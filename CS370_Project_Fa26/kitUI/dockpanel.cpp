@@ -105,27 +105,30 @@ void DockPanel::layout() {
     panelH = std::max(panelH, std::min(minH, sh));
     if (maxH > 0.0f) panelH = std::min(panelH, maxH);
 
+    // panelH is the height the panel wants (remembered); effH is what fits right now, so a
+    // panel squeezed by a tall drawer grows back when the drawer shrinks or hides
+    float effH = panelH;
     const float top = workTop;
     if (dock == Dock::Bottom) {
         x = 0.0f;
         w = sw;
-        panelH = std::min(panelH, sh - top);
-        y = sh - (collapsed ? headerH : panelH);
+        effH = std::min(effH, sh - top);
+        y = sh - (collapsed ? headerH : effH);
     } else {
         const float bottom = workBottom > 0.0f ? std::min(workBottom, sh) : sh;
         const float avail = std::max(headerH, bottom - top);
         x = std::clamp(x, 0.0f, std::max(0.0f, sw - w));
         y = std::max(y, top);
-        if (panelH > avail) panelH = avail;                       // taller than the space: scroll
-        if (y + panelH > bottom) {
+        if (effH > avail) effH = avail;                           // taller than the space: scroll
+        if (y + effH > bottom) {
             // shrink toward the bottom of the work area first, then slide up if too small
             const float minEff = std::min(minH, avail);
-            panelH = std::max(bottom - y, minEff);
-            if (y + panelH > bottom) y = std::max(top, bottom - panelH);
+            effH = std::max(bottom - y, minEff);
+            if (y + effH > bottom) y = std::max(top, bottom - effH);
         }
         if (collapsed && y + headerH > bottom) y = std::max(top, bottom - headerH);
     }
-    h = collapsed ? headerH : panelH;
+    h = collapsed ? headerH : effH;
 
     content->set_hidden(collapsed);
     const float viewH = std::max(0.0f, h - headerH - BORDER);
@@ -230,7 +233,7 @@ void DockPanel::on_click(float mx, float my) {
     const float lx = mx - abs_x();
     const float ly = my - abs_y();
     pressX = mx; pressY = my;
-    startX = x; startY = y; startW = w; startH = panelH;
+    startX = x; startY = y; startW = w; startH = collapsed ? panelH : h;   // resize from what is shown
     drag = Drag::None;
 
     if (const int edges = edge_at(mx, my)) {

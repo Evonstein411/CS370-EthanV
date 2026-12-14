@@ -119,6 +119,17 @@ void ColorPicker::on_release() {
 }
 
 void ColorPicker::draw_self(const RenderContext& ctx) {
+    // fields size themselves to their text; lay them out in a row and grow to fit them
+    float fx = PAD, fieldH = FIELD_H;
+    for (TextField<float>* tf : fields) {
+        tf->resize(ctx);
+        tf->x = fx;
+        tf->y = PAD * 2.0f + SQUARE;
+        fx += tf->w + 4.0f;
+        fieldH = std::max(fieldH, tf->h);
+    }
+    w = std::max(PAD * 4.0f + SQUARE + BAR_W * 2.0f, fx - 4.0f + PAD);
+    h = PAD * 3.0f + SQUARE + fieldH;
     const float ax = abs_x(), ay = abs_y();
     quad(ctx, HUD_PANEL, ax, ay, w, h);
     frame(ctx, vmath::vec4(0.85f, 0.75f, 0.55f, 1.0f), ax, ay, w, h);
