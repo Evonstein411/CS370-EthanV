@@ -170,14 +170,29 @@ void EditorUI::build_menus() {
         {"Clear Selection", [this] { clear_selection(); }},
     };
 
-    // View: every major panel with its open state (read live, so closing with X shows here)
-    const std::vector<MenuDropdown::Item> viewActions = {
-        {"Scene Graph",     [this] { sceneGraphDock->toggle(); },  [this] { return sceneGraphDock->is_open(); }},
-        {"Properties",      [this] { propertiesDock->toggle(); },  [this] { return propertiesDock->is_open(); }},
-        {"Material Editor", [this] { toggle_material_panel(); },   [this] { return materialEditor.is_visible(); }},
-        {"Content Drawer",  [this] { drawer.toggle_visible(); },   [this] { return drawer.is_visible(); }},
-        {"Tool Strip",      [this] { toolStrip->set_hidden(!toolStrip->hidden); }, [this] { return !toolStrip->hidden; }},
+    // View: every major panel with its open state (read live, so closing with X shows here).
+    // One table drives both the menu rows and the panel hotkeys (key 0 = no hotkey). The hotkeys
+    // go through HUD shortcuts, so they are ignored while a text field is focused or a modal
+    // dialog is open; C/V/B/N had no other binding.
+    struct ViewToggle {
+        const char* label;
+        int key;
+        const char* hint;
+        std::function<void()> toggle;
+        std::function<bool()> isOpen;
     };
+    const ViewToggle viewToggles[] = {
+        {"Scene Graph",     GLFW_KEY_C, "C", [this] { sceneGraphDock->toggle(); },  [this] { return sceneGraphDock->is_open(); }},
+        {"Properties",      GLFW_KEY_V, "V", [this] { propertiesDock->toggle(); },  [this] { return propertiesDock->is_open(); }},
+        {"Material Editor", GLFW_KEY_B, "B", [this] { toggle_material_panel(); },   [this] { return materialEditor.is_visible(); }},
+        {"Content Drawer",  GLFW_KEY_N, "N", [this] { drawer.toggle_visible(); },   [this] { return drawer.is_visible(); }},
+        {"Tool Strip",      0,          "",  [this] { toolStrip->set_hidden(!toolStrip->hidden); }, [this] { return !toolStrip->hidden; }},
+    };
+    std::vector<MenuDropdown::Item> viewActions;
+    for (const ViewToggle& v : viewToggles) {
+        viewActions.push_back({v.label, v.toggle, v.isOpen, v.hint});
+        if (v.key != 0) HUD::instance().add_shortcut(v.key, 0, v.toggle);
+    }
 
     struct MenuSpec { const char* label; const std::vector<MenuDropdown::Item>* items; MenuDropdown** slot; };
     const MenuSpec menus[] = {

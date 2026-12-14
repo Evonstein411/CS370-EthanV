@@ -38,12 +38,20 @@ void PopupList::set_items(const std::vector<std::string>& labels, const std::fun
 
 float PopupList::fit_width(float minWidth) const {
     float widest = 0.0f;
-    for (const Button* b : items)
-        widest = std::max(widest, measure_text(b->label, textSize) + b->textInset);
+    for (size_t i = 0; i < items.size(); ++i) {
+        const Button* b = items[i];
+        float rowW = measure_text(b->label, textSize) + b->textInset;
+        if (i < hints.size() && !hints[i].empty()) rowW += HINT_GAP + measure_text(hints[i], textSize);
+        widest = std::max(widest, rowW);
+    }
     if (footer) widest = std::max(widest, measure_text(footer->label, textSize));
     float width = widest + HUD_PAD_X * 2.0f + pad * 2.0f + 8.0f;
     if (item_count() > maxVisible) width += scrollbarW + 2.0f;
     return std::max(minWidth, width);
+}
+
+void PopupList::set_hints(const std::vector<std::string>& newHints) {
+    hints = newHints;
 }
 
 void PopupList::set_checks(const std::vector<std::function<bool()>>& newChecks) {
@@ -163,6 +171,14 @@ void PopupList::draw_after(const RenderContext& ctx) {
         if (!checks[static_cast<size_t>(i)] || b->hidden) continue;
         const float size = row_height() * 0.45f;
         draw_check_box(ctx, b->abs_x() + HUD_PAD_X, b->abs_y() + (b->h - size) * 0.5f, size, item_checked(i));
+    }
+    const float hintRight = abs_x() + w - pad - HUD_PAD_X - (scrollable() ? scrollbarW + 2.0f : 0.0f);
+    for (int i = 0; i < item_count() && i < static_cast<int>(hints.size()); ++i) {
+        const Button* b = items[static_cast<size_t>(i)];
+        const std::string& hint = hints[static_cast<size_t>(i)];
+        if (hint.empty() || b->hidden) continue;
+        const float hy = b->abs_y() + (b->h + ctx.cap_height(textSize)) * 0.5f - textSize;
+        ctx.draw_string(hint, hintRight - ctx.text_width(hint, textSize), hy, textSize, HINT_COLOR);
     }
     if (!scrollable() || visibleRows <= 0) return;
     const float trackX = abs_x() + w - pad - scrollbarW;

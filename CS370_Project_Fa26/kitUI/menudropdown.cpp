@@ -34,6 +34,9 @@ void MenuDropdown::rebuild_popup() {
         if (action) action();
     });
     popup->set_checks(checks);
+    std::vector<std::string> hints;
+    for (const Item& it : items) hints.push_back(it.hint);
+    popup->set_hints(hints);
     dirty = false;
 }
 

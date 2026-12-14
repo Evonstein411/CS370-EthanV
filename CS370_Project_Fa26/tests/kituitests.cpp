@@ -645,6 +645,33 @@ int main() {
         check(hud.run_shortcut(GLFW_KEY_F9, GLFW_PRESS, 0) && shortcutRuns == 1, "shortcuts work again after the dialog closes");
     }
 
+    // ---- round 4: menu hotkey hints and plain-key panel shortcuts ----------------------------
+    {
+        auto* vm = new MenuDropdown(110.0f, 52.0f, "View");
+        bool open = false;
+        vm->set_items({{"Scene Graph", [&open] { open = !open; }, [&open] { return open; }}});
+        vm->open_menu();
+        const float plainW = vm->popup_width();
+        vm->close_menu();
+        vm->set_items({{"Scene Graph", [&open] { open = !open; }, [&open] { return open; }, "C"}});
+        vm->open_menu();
+        check(vm->popup->hints.size() == 1 && vm->popup->hints[0] == "C", "menu items pass their hotkey hint to the popup");
+        check(vm->popup_width() >= plainW + PopupList::HINT_GAP, "the popup widens to fit the hint");
+        vm->close_menu();
+        hud.add_shortcut(GLFW_KEY_C, 0, [vm] { vm->items[0].action(); });
+        check(hud.run_shortcut(GLFW_KEY_C, GLFW_PRESS, 0) && open && vm->popup->item_checked(0), "a plain-key shortcut toggles and the check follows");
+        check(!hud.run_shortcut(GLFW_KEY_C, GLFW_PRESS, GLFW_MOD_SHIFT) && open, "Shift+C is not the plain C shortcut");
+        float spd = 1.0f;
+        auto* strip4 = new ToolStrip();
+        strip4->x = 700.0f; strip4->y = 560.0f;
+        TextField<float>* f4 = strip4->add_number_field("Spd", [&spd] { return spd; }, [&spd](float v) { spd = v; });
+        click(cx(f4), cy(f4));
+        check(f4->is_focused() && !hud.run_shortcut(GLFW_KEY_C, GLFW_PRESS, 0) && open, "C is ignored while a text field is focused");
+        f4->on_key(GLFW_KEY_ENTER, GLFW_PRESS);
+        strip4->hide();
+        vm->hide();
+    }
+
     // ---- round 3: file browser -------------------------------------------------------------
     {
         namespace stdfs = std::filesystem;

@@ -38,6 +38,11 @@ struct PopupList : Panel {
     void set_checks(const std::vector<std::function<bool()>>& newChecks);
     bool item_checked(int index) const;
     std::vector<std::function<bool()>> checks;
+    // optional per-item hint drawn right-aligned and dimmed (menus: the item's hotkey)
+    void set_hints(const std::vector<std::string>& newHints);
+    std::vector<std::string> hints;
+    static constexpr float HINT_GAP = 24.0f;   // space between a label and its hint
+    static inline const vmath::vec4 HINT_COLOR{0.70f, 0.66f, 0.58f, 1.0f};
 
     // Opens below an owner (this popup's parent) of height ownerH, localX from its left edge.
     void open_for(float ownerH, float localX, float width);

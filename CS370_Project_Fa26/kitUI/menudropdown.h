@@ -15,6 +15,7 @@ struct MenuDropdown : Button {
         std::string label;
         std::function<void()> action;
         std::function<bool()> checked;   // optional: a check item showing this state
+        std::string hint;                // optional: shown right-aligned, e.g. the hotkey "C"
     };
 
     std::vector<Item> items;
