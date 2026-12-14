@@ -7,6 +7,10 @@
 
 #include "rendercontext.h"
 
+// Which mouse cursor the widget under the pointer wants. kitUI only reports it (HUD::cursor_shape);
+// the app maps it to a window system cursor, so kitUI stays free of window code.
+enum class CursorShape { Arrow, ResizeH, ResizeV, ResizeNWSE, ResizeNESW };
+
 enum class Alignment {
     START,
     CENTER,
@@ -24,9 +28,10 @@ struct Widget {
     bool stretched = false;
     bool pendingDelete = false;
     int priority = 0;
-    bool overlay = false;
+    bool overlay = false;        // drawn on top of the whole HUD in the overlay pass, still a child for layout/hits
     bool raiseOnClick = false;   // top-level widgets with this come to the front when clicked
-    std::function<void()> on_outside_click;   // open overlays: a press outside it and its parent   // drawn on top of the whole HUD in the overlay pass, still a child for layout/hits
+    std::function<void()> on_outside_click;   // open overlays: called on a press outside it and its parent
+    std::function<void()> on_dismiss;         // open overlays: close me (Escape asks the topmost one)
 
     std::function<void(float, float)> on_drag_callback;
     std::function<void()> on_release_callback;
@@ -59,7 +64,10 @@ struct Widget {
     virtual void on_key(int key, int action) {}
     virtual void on_click(float mx, float my) {}
     virtual void on_hover(float mx, float my) {}
-    virtual bool on_scroll(float /*dy*/) { return false; }   // mouse wheel; true = consumed
+    // mouse wheel (dx: horizontal, dy: vertical, positive = up/right); true = consumed
+    virtual bool on_scroll(float /*dx*/, float /*dy*/) { return false; }
+    // cursor wanted at (mx, my) while this widget is under the pointer or has captured it
+    virtual CursorShape cursor_at(float /*mx*/, float /*my*/) const { return CursorShape::Arrow; }
     // true when this child must not be hit at (mx, my), e.g. it is scrolled out of a clipped body
     virtual bool child_clipped(const Widget* /*child*/, float /*mx*/, float /*my*/) const { return false; }
 

@@ -194,12 +194,14 @@ void ColorSwatch::open_picker() {
     picker->overlay = true;
     picker->set_priority(110);
     picker->on_outside_click = [this] { close_picker(); };
+    picker->on_dismiss = [this] { close_picker(); };
 }
 
 void ColorSwatch::close_picker() {
     picker->hide();
     picker->overlay = false;
     picker->on_outside_click = nullptr;
+    picker->on_dismiss = nullptr;
 }
 
 void ColorSwatch::draw_self(const RenderContext& ctx) {

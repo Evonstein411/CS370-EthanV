@@ -27,6 +27,8 @@ void EditorController::handle_key(int key, int action, int mods) {
     // track Ctrl before the HUD can swallow the release
     if (key == GLFW_KEY_LEFT_CONTROL || key == GLFW_KEY_RIGHT_CONTROL)
         ctrlDown = action != GLFW_RELEASE;
+    if (key == GLFW_KEY_LEFT_SHIFT || key == GLFW_KEY_RIGHT_SHIFT)
+        shiftDown = action != GLFW_RELEASE;   // shift + wheel scrolls panels sideways
 
     if (HUD::instance().key(key, action)) return;
     if (HUD::instance().run_shortcut(key, action, mods)) return;   // e.g. Ctrl+Space (drawer)
@@ -203,7 +205,7 @@ void EditorController::update_gizmo_drag(float mx, float my) {
 
 void EditorController::handle_scroll(double xOffset, double yOffset) {
     // wheel over a scrollable widget (e.g. a long dropdown popup) scrolls it, not the camera
-    if (HUD::instance().scroll(static_cast<float>(yOffset))) return;
+    if (HUD::instance().scroll(static_cast<float>(xOffset), static_cast<float>(yOffset), shiftDown)) return;
     Camera& cam = model.get_active_camera();
     // Wheel = camera speed while right-mouse flying, and in perspective (which has no zoom);
     // in ortho without the right button it keeps zooming.

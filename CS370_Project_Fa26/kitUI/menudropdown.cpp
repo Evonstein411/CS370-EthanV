@@ -5,6 +5,7 @@
 MenuDropdown::MenuDropdown(float w, float h, std::string label) : Button(w, h, std::move(label)) {
     popup = new PopupList();
     popup->maxVisible = 14;
+    popup->on_dismiss = [this] { close_menu(); };
     add_child(popup);
 }
 

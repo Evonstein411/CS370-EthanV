@@ -78,6 +78,7 @@ private:
     vmath::vec3 dragStartScale;
     GizmoFrame dragFrame;
     float dragDegrees = 0.0f;         // accumulated ring turn, so drags past 180 degrees keep going
+    bool shiftDown = false;           // held: the wheel scrolls horizontally in panels
     bool ctrlDown = false;            // held: snap moves, turns and scales
 
     bool handle_gizmo_keys(int key, int action);

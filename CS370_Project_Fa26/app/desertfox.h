@@ -30,6 +30,12 @@ private:
     EditorUI ui;
     Callbacks callbacks;
 
+    // mouse cursor: kitUI reports the wanted shape (HUD::cursor_shape), the app applies it
+    GLFWcursor* cursors[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};   // by CursorShape
+    CursorShape appliedCursor = CursorShape::Arrow;
+    void apply_cursor();
+    void destroy_cursors();
+
     int width = 1640;
     int height = 960;
 

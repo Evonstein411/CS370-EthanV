@@ -21,8 +21,13 @@ public:
     bool mouse_button(float mx, float my, int button, int action);
     bool cursor(float mx, float my);
     bool character(unsigned int codepoint);
-    bool key(int key, int action);
-    bool scroll(float dy);
+    bool key(int key, int action);   // Escape first dismisses the topmost open overlay popup
+    bool dismiss_topmost_overlay();  // true if an overlay with on_dismiss was closed
+    // Wheel at the last cursor position; bubbles up the parents until one consumes it. With shift
+    // held a vertical wheel scrolls horizontally.
+    bool scroll(float dx, float dy, bool shift = false);
+    bool scroll(float dy) { return scroll(0.0f, dy, false); }
+    CursorShape cursor_shape() const { return cursorShape; }   // what the app should show
     void raise(Widget* w);   // a top-level widget to the front of its priority band
     // Keyboard shortcuts (e.g. Ctrl+Space). Run by the app after HUD::key, never while a text
     // field has focus. mods are GLFW_MOD_* bits.
@@ -45,6 +50,7 @@ private:
 
     struct Shortcut { int key; int mods; std::function<void()> action; };
     std::vector<Shortcut> shortcuts;
+    CursorShape cursorShape = CursorShape::Arrow;
     int screenW = 0;
     int screenH = 0;
 

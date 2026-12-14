@@ -55,7 +55,7 @@ struct PopupList : Panel {
     void on_click(float mx, float my) override;
     void on_drag(float mx, float my) override;
     void on_release() override;
-    bool on_scroll(float dy) override;
+    bool on_scroll(float dx, float dy) override;
 
 private:
     bool draggingThumb = false;

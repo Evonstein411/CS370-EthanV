@@ -68,6 +68,7 @@ void Dropdown::build_options() {
     }
     popup->textSize = textSize;
     popup->maxVisible = maxVisible;
+    popup->on_dismiss = [this] { close_popup(); };
     popup->set_items(options, [this](int i) {
         close_popup();
         set_selected(i);

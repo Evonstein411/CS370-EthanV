@@ -1,19 +1,12 @@
 #include "scrollpanel.h"
 #include "hud.h"
-#include "../common/GLFWutils.h"
 #include <algorithm>
 
 ScrollPanel::ScrollPanel(float w, float h, float viewH)
     : Panel(w, h), viewportHeight(viewH) {
     this->h = viewportHeight;
-
-    thumb = new Button(scrollbarWidth - 2.0f, 20.0f, "");
-    thumb->color = vmath::vec4(0.55f, 0.55f, 0.55f, 1.0f);
-    thumb->highlightedColor = vmath::vec4(0.85f, 0.85f, 0.85f, 1.0f);
-    add_child(thumb);
-
-    thumb->on_press = [this] { thumb->grab(); };
-    // on_drag_callback can be re-added once drag events are wired
+    viewW = w;
+    viewH = viewportHeight;
 }
 
 ScrollPanel::ScrollPanel(float x, float y, float w, float h, float viewH)
@@ -27,97 +20,80 @@ ScrollPanel::~ScrollPanel() {
 
 void ScrollPanel::layout() {
     const float assignedW = w;
-    Panel::layout();// now calls GridLayout
+    Panel::layout();                      // natural size of the rows (cells placed from 0,0)
+    const float contentW = w;
+    const float contentH = h;
+    w = assignedW;
+    h = viewportHeight;
 
-    contentHeight = h;
-    maxScroll = std::max(0.0f, contentHeight - viewportHeight);
-    scrollOffset = std::clamp(scrollOffset, 0.0f, maxScroll);
+    // a bar takes space from the other axis, so settle which bars are needed in two passes
+    bool needV = false, needH = false;
+    for (int pass = 0; pass < 2; ++pass) {
+        needV = contentH > h - (needH ? ScrollAxis::THICKNESS : 0.0f) + 0.5f;
+        needH = contentW > w - (needV ? ScrollAxis::THICKNESS : 0.0f) + 0.5f;
+    }
+    viewW = std::max(0.0f, w - (needV ? ScrollAxis::THICKNESS : 0.0f));
+    viewH = std::max(0.0f, h - (needH ? ScrollAxis::THICKNESS : 0.0f));
+    scrollX.set_range(contentW, viewW);
+    scrollY.set_range(contentH, viewH);
 
     for (auto& cell : cells)
-        if (cell.widget)
-            cell.widget->y -= scrollOffset;   // top-left: subtracting moves content up
-
-    h = viewportHeight;
-    w = assignedW;
-    place_thumb();
-}
-
-void ScrollPanel::place_thumb() {
-    if (!thumb) return;
-    if (maxScroll <= 0.0f) { thumb->hide(); return; }
-    thumb->show();
-
-    const float ratio = viewportHeight / contentHeight;
-    thumb->w = scrollbarWidth - 2.0f;
-    thumb->h = std::max(20.0f, h * ratio);
-    thumb->x = x + w - scrollbarWidth + 1.0f;
-
-    const float travel = h - thumb->h;
-    const float thumbY = (scrollOffset / maxScroll) * travel;
-    thumb->y = y + thumbY;           // top-left
-}
-
-void ScrollPanel::drag_thumb_to(float my) {
-    if (!thumb || !thumb->grabbed || maxScroll <= 0.0f) return;
-    const float travel = h - thumb->h;
-    if (travel <= 0.0f) return;
-
-    // top-left origin: my increases downward
-    const float rel = (my - y - thumb->h * 0.5f) / travel;
-    scrollOffset = std::clamp(rel * maxScroll, 0.0f, maxScroll);
-    place_thumb();
+        if (cell.widget) {
+            cell.widget->x -= scrollX.offset;
+            cell.widget->y -= scrollY.offset;
+        }
 }
 
 bool ScrollPanel::hit(float mx, float my) const {
     if (hidden || is_effectively_hidden()) return false;
-    return mx >= x && mx <= x + w &&
-           my >= y && my <= y + h;   // top-left
+    return mx >= abs_x() && mx <= abs_x() + w && my >= abs_y() && my <= abs_y() + h;
+}
+
+bool ScrollPanel::child_clipped(const Widget*, float mx, float my) const {
+    return !(mx >= abs_x() && mx <= abs_x() + viewW && my >= abs_y() && my <= abs_y() + viewH);
+}
+
+void ScrollPanel::scroll_from_mouse(bool vertical, float mx, float my) {
+    if (vertical) scrollY.drag_thumb_to(my - abs_y(), viewH);
+    else scrollX.drag_thumb_to(mx - abs_x(), viewW);
 }
 
 void ScrollPanel::on_click(float mx, float my) {
-    if (thumb && thumb->hit(mx, my)) return;
-
-    if (const float trackX = x + w - scrollbarWidth; mx >= trackX && maxScroll > 0.0f) {
-        const float rel = (my - y) / h;
-        scrollOffset = std::clamp(rel * maxScroll, 0.0f, maxScroll);
-        place_thumb();
+    const float lx = mx - abs_x();
+    const float ly = my - abs_y();
+    drag = Drag::None;
+    if (scrollY.needed() && lx > viewW && ly < viewH) {
+        drag = Drag::ScrollY;
+        scroll_from_mouse(true, mx, my);
+    } else if (scrollX.needed() && ly > viewH && lx < viewW) {
+        drag = Drag::ScrollX;
+        scroll_from_mouse(false, mx, my);
     }
+}
+
+void ScrollPanel::on_drag(float mx, float my) {
+    if (drag != Drag::None) scroll_from_mouse(drag == Drag::ScrollY, mx, my);
+    Panel::on_drag(mx, my);
+}
+
+void ScrollPanel::on_release() {
+    drag = Drag::None;
+    Panel::on_release();
+}
+
+bool ScrollPanel::on_scroll(float dx, float dy) {
+    return scroll_wheel(scrollX, scrollY, dx, dy, WHEEL_STEP);
 }
 
 void ScrollPanel::draw_self(const RenderContext& ctx) {
     layout();
-
-    const float contentW = w - (maxScroll > 0.0f ? scrollbarWidth : 0.0f);
     vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(color, model);
-
-    // OpenGL scissor is bottom-left, so convert from top-left widget coords
-    const int sx = static_cast<int>(x);
-    const int sy = static_cast<int>(ctx.screen_height() - (y + h));
-    glEnable(GL_SCISSOR_TEST);
-    glScissor(sx, sy, static_cast<int>(contentW), static_cast<int>(h));
-}
-
-void ScrollPanel::draw_children(const RenderContext& ctx) {
-    for (Widget* c : children)
-        if (c && c != thumb && !c->overlay)
-            c->draw(ctx);
+    push_clip_rect(ctx, abs_x(), abs_y(), viewW, viewH);   // children are drawn inside it
 }
 
 void ScrollPanel::draw_after(const RenderContext& ctx) {
-    glDisable(GL_SCISSOR_TEST);
-
-    if (maxScroll > 0.0f) {
-        const float trackX = x + w - scrollbarWidth;
-        vmath::mat4 track = vmath::translate(trackX, y, 0.0f) * vmath::scale(scrollbarWidth, h, 1.0f);
-        ctx.draw_solid_quad(vmath::vec4(0.2f, 0.2f, 0.2f, 0.9f), track);
-    }
-
-    if (thumb && !thumb->hidden)
-        thumb->draw(ctx);
-}
-
-void ScrollPanel::scroll_by(float delta) {
-    scrollOffset = std::clamp(scrollOffset - delta, 0.0f, maxScroll);
-    place_thumb();
+    pop_clip_rect();
+    if (scrollY.needed()) draw_scrollbar(ctx, abs_x() + viewW, abs_y(), viewH, true, scrollY);
+    if (scrollX.needed()) draw_scrollbar(ctx, abs_x(), abs_y() + viewH, viewW, false, scrollX);
 }

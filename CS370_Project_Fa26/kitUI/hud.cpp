@@ -250,11 +250,12 @@ bool HUD::run_shortcut(int key, int action, int mods) {
     return false;
 }
 
-bool HUD::scroll(float dy) {
+bool HUD::scroll(float dx, float dy, bool shift) {
+    if (shift && dx == 0.0f) { dx = -dy; dy = 0.0f; }   // shift + wheel down = scroll right
     begin_event();
     bool consumed = false;
     for (Widget* w = find_topmost_widget(mouseX, mouseY); w && !consumed; w = w->parent)
-        consumed = w->on_scroll(dy);
+        consumed = w->on_scroll(dx, dy);
     end_event();
     return consumed;
 }
@@ -282,6 +283,8 @@ bool HUD::cursor(float mx, float my) {
 
     if (captured)
         captured->on_drag(mx, my);
+    const Widget* source = captured ? captured : hit;   // a drag keeps the cursor it started with
+    cursorShape = source ? source->cursor_at(mx, my) : CursorShape::Arrow;
     return captured != nullptr;
 }
 
@@ -293,7 +296,27 @@ bool HUD::character(unsigned int codepoint) {
     return false;
 }
 
+bool HUD::dismiss_topmost_overlay() {
+    const std::vector<Widget*> overlays = collect_overlays();
+    for (auto it = overlays.rbegin(); it != overlays.rend(); ++it) {
+        Widget* o = *it;
+        if (!o->on_dismiss) continue;
+        o->on_dismiss();
+        // typing focus inside the closed popup (e.g. a picker field) ends with it
+        for (Widget* p = focused; p; p = p->parent)
+            if (p == o) { clear_focus(); break; }
+        return true;
+    }
+    return false;
+}
+
 bool HUD::key(int key, int action) {
+    if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
+        begin_event();
+        const bool dismissed = dismiss_topmost_overlay();
+        end_event();
+        if (dismissed) return true;   // otherwise Escape falls through (text field, then the editor)
+    }
     begin_event();
     bool consumed = false;
     // only widgets that take typing (text fields) swallow keys; a clicked button must not

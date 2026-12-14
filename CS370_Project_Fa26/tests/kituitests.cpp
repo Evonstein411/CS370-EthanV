@@ -268,19 +268,177 @@ int main() {
         rowsBoxes.push_back(b);
     }
     list2->resize_to(300.0f, 300.0f);
-    check(list2->maxScroll > 0.0f, "20 rows in a 300 px panel scroll");
+    check(list2->scrollY.max() > 0.0f, "20 rows in a 300 px panel scroll");
     check(hud.find_topmost_widget(cx(rowsBoxes[0]), cy(rowsBoxes[0])) == rowsBoxes[0], "visible row in the body is hit");
     hud.cursor(list2->abs_x() + 100.0f, list2->abs_y() + 150.0f);
-    check(hud.scroll(-2.0f) && list2->scrollOffset == 2.0f * DockPanel::SCROLL_STEP, "wheel over the body scrolls the panel");
+    check(hud.scroll(-2.0f) && list2->scrollY.offset == 2.0f * DockPanel::SCROLL_STEP, "wheel over the body scrolls the panel");
     const float r0x = cx(rowsBoxes[0]), r0y = cy(rowsBoxes[0]);
     check(r0y < list2->body_y() && hud.find_topmost_widget(r0x, r0y) != rowsBoxes[0], "a row scrolled under the header is not hit");
     Box* lastRow = rowsBoxes[19];
     check(cy(lastRow) > list2->abs_y() + list2->h || hud.find_topmost_widget(cx(lastRow), cy(lastRow)) != lastRow, "a row below the body is not hit");
-    list2->scroll_to(list2->maxScroll);
+    list2->scroll_to(list2->scrollY.max());
     check(hud.find_topmost_widget(cx(lastRow), cy(lastRow)) == lastRow, "after scrolling to the end the last row is hit");
     list2->close();
     dp->close();
 
+
+    // ---- panel top clamp ---------------------------------------------------------------------
+    {
+        DockPanel::set_work_area(0.0f, 960.0f);
+        DockPanel::set_reserved(280.0f, 46.0f);   // the top bar's menus: x < 280, y < 46
+        auto* tp = new DockPanel(600.0f, 300.0f, 300.0f, 200.0f, "Top");
+        tp->content->add(new Box(0, 0, 100, 40), 0, 0);
+        tp->layout();
+        tp->move_to(600.0f, -500.0f);
+        check(tp->y == 0.0f, "away from the menus a panel can reach the very top (y = 0)");
+        tp->move_to(100.0f, -500.0f);
+        check(tp->y == 46.0f, "over the menus a panel stops just below them");
+        tp->move_to(270.0f, -5.0f);
+        check(tp->y == 46.0f, "a panel that only overlaps the menus' edge by a few pixels still stops below");
+        tp->move_to(285.0f, -5.0f);
+        check(tp->y == 0.0f, "right of the menus the top is free again");
+        tp->close();
+        DockPanel::set_reserved(0.0f, 0.0f);
+    }
+
+    // ---- resize cursor zones reported by the HUD ---------------------------------------------
+    {
+        auto* cz = new DockPanel(1000.0f, 200.0f, 300.0f, 250.0f, "Zone");
+        cz->content->add(new Box(0, 0, 100, 60), 0, 0);
+        cz->resize_to(300.0f, 250.0f);
+        const float L = cz->abs_x(), T = cz->abs_y(), R = L + cz->w, B2 = T + cz->h;
+        auto shape_at = [&hud](float x, float y) { hud.cursor(x, y); return hud.cursor_shape(); };
+        check(shape_at(R - 2.0f, T + 120.0f) == CursorShape::ResizeH, "right edge reports the horizontal resize cursor");
+        check(shape_at(L + 2.0f, T + 120.0f) == CursorShape::ResizeH, "left edge reports the horizontal resize cursor");
+        check(shape_at(L + 150.0f, B2 - 2.0f) == CursorShape::ResizeV, "bottom edge reports the vertical resize cursor");
+        check(shape_at(L + 150.0f, T + 8.0f) == CursorShape::ResizeV, "the top edge zone is 9 px, easy to grab");
+        check(shape_at(R - 2.0f, B2 - 2.0f) == CursorShape::ResizeNWSE, "bottom-right corner reports NWSE");
+        check(shape_at(L + 2.0f, T + 2.0f) == CursorShape::ResizeNWSE, "top-left corner reports NWSE");
+        check(shape_at(R - 2.0f, T + 2.0f) == CursorShape::ResizeNESW, "top-right corner reports NESW");
+        check(shape_at(L + 2.0f, B2 - 2.0f) == CursorShape::ResizeNESW, "bottom-left corner reports NESW");
+        check(shape_at(L + 100.0f, T + 20.0f) == CursorShape::Arrow, "the header interior is the plain arrow");
+        check(shape_at(L + 40.0f, T + 100.0f) == CursorShape::Arrow, "the body interior is the plain arrow");
+        check(shape_at(R + 200.0f, T + 120.0f) == CursorShape::Arrow, "leaving the panel restores the arrow");
+        // a resize drag keeps its cursor even when the pointer leaves the zone
+        hud.cursor(R - 2.0f, T + 120.0f);
+        hud.mouse_button(R - 2.0f, T + 120.0f, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS);
+        hud.cursor(R + 100.0f, T + 400.0f);
+        check(hud.cursor_shape() == CursorShape::ResizeH, "an active edge drag keeps the resize cursor");
+        hud.mouse_button(R + 100.0f, T + 400.0f, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
+        check(shape_at(5.0f, 900.0f) == CursorShape::Arrow, "after the drag the cursor is the arrow again");
+        cz->close();
+
+        auto* bd = new DockPanel(0.0f, 0.0f, 400.0f, 230.0f, "Dock");
+        bd->dock = DockPanel::Dock::Bottom;
+        bd->autoSize = false;
+        bd->resizeEdges = DockPanel::EDGE_TOP;
+        bd->layout();
+        check(shape_at(800.0f, bd->abs_y() + 4.0f) == CursorShape::ResizeV, "the drawer's top handle reports the vertical cursor");
+        check(shape_at(800.0f, bd->abs_y() + 120.0f) == CursorShape::Arrow, "elsewhere in the drawer: arrow");
+        check(shape_at(2.0f, bd->abs_y() + 120.0f) == CursorShape::Arrow, "the drawer has no side resize zones");
+        bd->close();
+    }
+
+    // ---- horizontal scrolling in panel bodies ------------------------------------------------
+    {
+        DockPanel::set_work_area(0.0f, 960.0f);
+        auto* hp = new DockPanel(1100.0f, 480.0f, 260.0f, 220.0f, "Wide");
+        Box* a = new Box(0, 0, 150, 40);
+        Box* b = new Box(0, 0, 150, 40);
+        Box* c = new Box(0, 0, 150, 40);
+        hp->content->add(a, 0, 0);
+        hp->content->add(b, 1, 0);
+        hp->content->add(c, 2, 0);
+        hp->resize_to(260.0f, 220.0f);
+        check(hp->scrollX.needed() && !hp->scrollY.needed(), "wide content shows only a horizontal bar");
+        check(hp->scrollX.max() > 0.0f && hp->viewW == hp->w - 2.0f * DockPanel::BORDER, "horizontal range = content - view");
+        check(hud.find_topmost_widget(cx(a), cy(a)) == a, "a visible wide-row widget is hit");
+        check(hud.find_topmost_widget(cx(c), cy(c)) != c, "a widget beyond the right edge is clipped");
+        hud.cursor(hp->body_x() + 60.0f, hp->body_y() + 20.0f);
+        check(hud.scroll(0.0f, -1.0f, true) && hp->scrollX.offset == DockPanel::SCROLL_STEP, "shift + wheel down scrolls right");
+        check(hud.scroll(1.0f, 0.0f) && hp->scrollX.offset == 2.0f * DockPanel::SCROLL_STEP, "a horizontal wheel scrolls sideways");
+        check(hud.scroll(0.0f, 1.0f, true) && hp->scrollX.offset == DockPanel::SCROLL_STEP, "shift + wheel up scrolls back");
+        hp->scroll_x_to(99999.0f);
+        check(hp->scrollX.offset == hp->scrollX.max(), "horizontal scroll clamps to the end");
+        hp->scroll_x_to(-50.0f);
+        check(hp->scrollX.offset == 0.0f, "horizontal scroll clamps to the start");
+        hp->scroll_x_to(hp->scrollX.max());
+        check(hud.find_topmost_widget(cx(c), cy(c)) == c && hud.find_topmost_widget(cx(a), cy(a)) != a,
+              "scrolled to the end: the last widget is hit, the first is clipped");
+        hp->scroll_x_to(0.0f);
+        // dragging the bar: its middle puts the view halfway
+        const float barY = hp->abs_y() + hp->h - DockPanel::BORDER - DockPanel::SCROLLBAR_W + 4.0f;
+        check(hud.find_topmost_widget(hp->body_x() + hp->viewW * 0.5f, barY) == hp, "the scrollbar belongs to the panel, not the rows");
+        click(hp->body_x() + hp->viewW * 0.5f, barY);
+        check(std::fabs(hp->scrollX.offset - hp->scrollX.max() * 0.5f) < 1.0f, "clicking the middle of the bar scrolls halfway");
+        // vertical overflow too: both bars, the view shrinks on both axes
+        for (int i = 1; i < 8; ++i) hp->content->add(new Box(0, 0, 150, 40), 0, i);
+        hp->layout();
+        check(hp->scrollX.needed() && hp->scrollY.needed(), "tall and wide content shows both bars");
+        check(hp->viewW == hp->w - 2.0f * DockPanel::BORDER - DockPanel::SCROLLBAR_W, "the vertical bar takes width from the view");
+        // enough width: the bar goes away and the wheel is not consumed
+        hp->resize_to(700.0f, 220.0f);
+        check(!hp->scrollX.needed() && hp->scrollX.offset == 0.0f, "no horizontal bar when everything fits");
+        hud.cursor(hp->body_x() + 60.0f, hp->body_y() + 20.0f);
+        check(!hud.scroll(1.0f, 0.0f), "horizontal wheel is not consumed without overflow");
+        hp->close();
+
+        // ScrollPanel inside a parent panel: all geometry is absolute (S10)
+        auto* parent = new Panel(0.0f, 0.0f);
+        parent->x = 1000.0f; parent->y = 300.0f;
+        auto* sp = new ScrollPanel(200.0f, 100.0f, 100.0f);
+        Box* s0 = new Box(0, 0, 150, 40);
+        Box* s1 = new Box(0, 0, 150, 40);
+        sp->add(s0, 0, 0);
+        sp->add(s1, 1, 0);
+        for (int i = 1; i < 6; ++i) sp->add(new Box(0, 0, 150, 40), 0, i);
+        parent->add(sp, 0, 0);
+        parent->layout();
+        sp->layout();
+        check(sp->scrollX.needed() && sp->scrollY.needed(), "ScrollPanel shows both bars for wide, tall content");
+        check(sp->hit(sp->abs_x() + 10.0f, sp->abs_y() + 10.0f) && !sp->hit(sp->x + 10.0f, sp->y + 10.0f),
+              "ScrollPanel hit-testing uses absolute coordinates inside a parent");
+        check(hud.find_topmost_widget(cx(s0), cy(s0)) == s0, "a row inside the viewport is hit");
+        check(hud.find_topmost_widget(cx(s1), cy(s1)) != s1, "the second column is clipped by the viewport");
+        hud.cursor(sp->abs_x() + 40.0f, sp->abs_y() + 20.0f);
+        check(hud.scroll(0.0f, -1.0f, true) && sp->scrollX.offset > 0.0f, "ScrollPanel: shift + wheel scrolls sideways");
+        check(hud.scroll(0.0f, -1.0f) && sp->scrollY.offset > 0.0f, "ScrollPanel: plain wheel scrolls vertically");
+        sp->scrollX.scroll_to(0.0f);
+        sp->scrollY.scroll_to(0.0f);
+        sp->layout();
+        const float vbarX = sp->abs_x() + sp->viewW + 4.0f;
+        click(vbarX, sp->abs_y() + sp->viewH - 2.0f);
+        check(sp->scrollY.offset > 0.0f, "clicking the vertical bar scrolls");
+        parent->hide();
+    }
+
+    // ---- Escape closes the topmost overlay popup --------------------------------------------
+    {
+        std::vector<std::string> opts = {"a", "b", "c"};
+        int pick = 0;
+        auto* edd = new Dropdown(1200.0f, 40.0f, 200.0f, 52.0f, "", opts, &pick);
+        vmath::vec4 ecolor(0.3f, 0.5f, 0.7f, 1.0f);
+        auto* eswatch = new ColorSwatch(64.0f, 52.0f, &ecolor);
+        eswatch->x = 1450.0f; eswatch->y = 40.0f;
+        check(!hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS), "Escape with no popup open passes through");
+        edd->open_popup();
+        eswatch->open_picker();
+        check(hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS) && !eswatch->picker_open() && edd->open,
+              "Escape closes the topmost popup (the color picker) first");
+        check(hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS) && !edd->open && !edd->popup->is_open(), "the next Escape closes the dropdown popup");
+        check(!hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS), "then Escape passes through again");
+        menu->open_menu();
+        check(hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS) && !menu->is_open(), "Escape closes an open menu too");
+        // a focused picker field does not keep the picker open
+        eswatch->open_picker();
+        TextField<float>* rf = eswatch->picker->fields[0];
+        click(cx(rf), cy(rf));
+        check(rf->is_focused(), "a picker field takes focus when clicked");
+        check(hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS) && !eswatch->picker_open() && !rf->is_focused(),
+              "Escape closes the picker even while one of its fields is focused");
+        check(!hud.key(GLFW_KEY_ESCAPE, GLFW_RELEASE), "key release is ignored");
+        edd->set_enabled(false);
+    }
 
     // ---- tool strip number field (camera speed) --------------------------------------------
     {

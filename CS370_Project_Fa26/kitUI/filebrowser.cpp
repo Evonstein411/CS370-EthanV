@@ -104,8 +104,8 @@ void FileBrowser::center_on_screen() {
     float sh = static_cast<float>(HUD::instance().get_screen_height());
     x = (sw - w) * 0.5f;
     y = (sh - h) * 0.5f;
-    content->x = x;
-    content->y = y;
+    content->x = 0.0f;   // a child: the browser itself is the centered widget
+    content->y = 0.0f;
 }
 
 void FileBrowser::clear_list() {

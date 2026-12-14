@@ -196,8 +196,8 @@ void PopupList::on_release() {
     Panel::on_release();
 }
 
-bool PopupList::on_scroll(float dy) {
-    if (!scrollable()) return false;
+bool PopupList::on_scroll(float /*dx*/, float dy) {
+    if (!scrollable() || dy == 0.0f) return false;
     // wheel up (dy > 0) shows earlier items; one row per notch
     scroll_to(first - static_cast<int>(dy > 0.0f ? std::ceil(dy) : std::floor(dy)));
     return true;

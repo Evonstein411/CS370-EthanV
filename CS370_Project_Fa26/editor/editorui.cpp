@@ -252,12 +252,22 @@ void EditorUI::update() {
     drawer.update();
     materialEditor.update();
 
-    // panels stay between the top bar and the drawer (no more running behind it)
+    // Panels may go all the way up to y = 0. The top bar's menus sit in the top-left, so over
+    // that area (x < menu right edge) panels stop just below them instead; everywhere else the
+    // whole window height is usable. Panels stop at the top edge of the drawer.
     const float screenW = static_cast<float>(HUD::instance().get_screen_width());
     const float screenH = static_cast<float>(HUD::instance().get_screen_height());
     DockPanel* drawerPanel = drawer.get_panel();
-    const float workBottom = drawerPanel && drawerPanel->is_open() ? drawerPanel->y - 4.0f : screenH;
-    DockPanel::set_work_area(topbar ? topbar->y + topbar->h + 4.0f : PANEL_TOP, workBottom);
+    const float workBottom = drawerPanel && drawerPanel->is_open() ? drawerPanel->y : screenH;
+    DockPanel::set_work_area(0.0f, workBottom);
+    float menusRight = 0.0f, menusBottom = 0.0f;
+    if (topbar)
+        for (const auto& cell : topbar->cells)
+            if (cell.widget && !cell.widget->hidden) {
+                menusRight = std::max(menusRight, cell.widget->abs_x() + cell.widget->w);
+                menusBottom = std::max(menusBottom, cell.widget->abs_y() + cell.widget->h);
+            }
+    DockPanel::set_reserved(menusRight + 4.0f, menusBottom + 2.0f);
 
     // until the user moves it, the scene graph stays pinned to the right edge as it grows
     if (sceneGraphDock && !sceneGraphDock->userPlaced)

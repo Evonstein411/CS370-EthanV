@@ -13,6 +13,7 @@
 #include "menudropdown.h"
 #include "toolstrip.h"
 #include "checkbox.h"
+#include "scrollbar.h"
 #include "dockpanel.h"
 #include "colorpicker.h"
 #include "scrollpanel.h"

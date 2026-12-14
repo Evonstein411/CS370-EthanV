@@ -4,6 +4,8 @@
 
 namespace {
     constexpr float ARROW_W = 30.0f;
+    constexpr float EDGE_LINE = 3.0f;    // highlight thickness
+    constexpr float CORNER_SIZE = 14.0f;
 }
 
 DockPanel::DockPanel(float x, float y, float w, float h, std::string title)
@@ -80,9 +82,9 @@ void DockPanel::resize_to(float nw, float nh) {
     layout();
 }
 
-void DockPanel::scroll_to(float offset) {
-    scrollOffset = std::clamp(offset, 0.0f, maxScroll);
-    content->y = header_height() - scrollOffset;
+void DockPanel::place_content() {
+    content->x = BORDER - scrollX.offset;
+    content->y = header_height() - scrollY.offset;
 }
 
 void DockPanel::layout() {
@@ -97,8 +99,8 @@ void DockPanel::layout() {
 
     content->layout();   // natural size of the rows
     if (autoSize) {
-        w = std::max(minW, content->w + BORDER * 2.0f + (maxScroll > 0.0f ? SCROLLBAR_W : 0.0f));
-        panelH = headerH + content->h + BORDER;
+        w = std::max(minW, content->w + BORDER * 2.0f + (scrollY.needed() ? SCROLLBAR_W : 0.0f));
+        panelH = headerH + content->h + BORDER + (scrollX.needed() ? SCROLLBAR_W : 0.0f);
     }
     if (maxW > 0.0f) w = std::min(w, maxW);
     w = std::min(std::max(w, minW), sw);
@@ -108,16 +110,16 @@ void DockPanel::layout() {
     // panelH is the height the panel wants (remembered); effH is what fits right now, so a
     // panel squeezed by a tall drawer grows back when the drawer shrinks or hides
     float effH = panelH;
-    const float top = workTop;
     if (dock == Dock::Bottom) {
         x = 0.0f;
         w = sw;
-        effH = std::min(effH, sh - top);
+        effH = std::min(effH, sh - workTop);
         y = sh - (collapsed ? headerH : effH);
     } else {
         const float bottom = workBottom > 0.0f ? std::min(workBottom, sh) : sh;
-        const float avail = std::max(headerH, bottom - top);
         x = std::clamp(x, 0.0f, std::max(0.0f, sw - w));
+        const float top = top_limit_for(x);
+        const float avail = std::max(headerH, bottom - top);
         y = std::max(y, top);
         if (effH > avail) effH = avail;                           // taller than the space: scroll
         if (y + effH > bottom) {
@@ -131,11 +133,19 @@ void DockPanel::layout() {
     h = collapsed ? headerH : effH;
 
     content->set_hidden(collapsed);
-    const float viewH = std::max(0.0f, h - headerH - BORDER);
-    maxScroll = collapsed ? 0.0f : std::max(0.0f, content->h - viewH);
-    scrollOffset = std::clamp(scrollOffset, 0.0f, maxScroll);
-    content->x = BORDER;
-    content->y = headerH - scrollOffset;
+    // which bars are needed: a bar takes space from the other axis, so settle in two passes
+    const float availW = std::max(0.0f, w - BORDER * 2.0f);
+    const float availH = collapsed ? 0.0f : std::max(0.0f, h - headerH - BORDER);
+    bool needV = false, needH = false;
+    for (int pass = 0; pass < 2; ++pass) {
+        needV = !collapsed && content->h > availH - (needH ? SCROLLBAR_W : 0.0f) + 0.5f;
+        needH = !collapsed && content->w > availW - (needV ? SCROLLBAR_W : 0.0f) + 0.5f;
+    }
+    viewW = std::max(0.0f, availW - (needV ? SCROLLBAR_W : 0.0f));
+    viewH = std::max(0.0f, availH - (needH ? SCROLLBAR_W : 0.0f));
+    scrollX.set_range(collapsed ? 0.0f : content->w, viewW);
+    scrollY.set_range(collapsed ? 0.0f : content->h, viewH);
+    place_content();
 }
 
 int DockPanel::edge_at(float mx, float my) const {
@@ -145,15 +155,27 @@ int DockPanel::edge_at(float mx, float my) const {
     if (lx < 0.0f || ly < 0.0f || lx > w || ly > h) return EDGE_NONE;
     int edges = EDGE_NONE;
     if (dock == Dock::Bottom) {
-        if (ly < GRIP && !collapsed) edges |= EDGE_TOP;
+        if (ly < TOP_GRIP && !collapsed) edges |= EDGE_TOP;
         return edges & resizeEdges;
     }
-    if (lx < GRIP) edges |= EDGE_LEFT;
-    else if (lx > w - GRIP) edges |= EDGE_RIGHT;
-    if (ly < GRIP * 0.6f) edges |= EDGE_TOP;               // thinner: the header is right below
-    else if (ly > h - GRIP && !collapsed) edges |= EDGE_BOTTOM;
-    if (collapsed) edges &= (EDGE_LEFT | EDGE_RIGHT);
+    if (lx < BORDER) edges |= EDGE_LEFT;
+    else if (lx > w - BORDER) edges |= EDGE_RIGHT;
+    if (ly < TOP_GRIP) edges |= EDGE_TOP;
+    else if (ly > h - BORDER && !collapsed) edges |= EDGE_BOTTOM;
+    if (collapsed) edges &= (EDGE_LEFT | EDGE_RIGHT | EDGE_TOP);
     return edges & resizeEdges;
+}
+
+CursorShape DockPanel::cursor_for_edges(int edges) {
+    const bool l = edges & EDGE_LEFT, r = edges & EDGE_RIGHT, t = edges & EDGE_TOP, b = edges & EDGE_BOTTOM;
+    if ((l || r) && (t || b)) return (l == t) ? CursorShape::ResizeNWSE : CursorShape::ResizeNESW;
+    if (l || r) return CursorShape::ResizeH;
+    if (t || b) return CursorShape::ResizeV;
+    return CursorShape::Arrow;
+}
+
+CursorShape DockPanel::cursor_at(float mx, float my) const {
+    return cursor_for_edges(drag == Drag::Resize ? dragEdges : edge_at(mx, my));
 }
 
 bool DockPanel::hit(float mx, float my) const {
@@ -162,11 +184,17 @@ bool DockPanel::hit(float mx, float my) const {
 }
 
 bool DockPanel::child_clipped(const Widget* child, float mx, float my) const {
+    if (edge_at(mx, my) != EDGE_NONE) return true;   // resize zones belong to the panel, not its children
     if (child != content) return false;
     if (collapsed) return true;
     const float bx = abs_x() + BORDER;
     const float by = abs_y() + header_height();
     return !(mx >= bx && mx <= bx + body_w() && my >= by && my <= by + body_h());
+}
+
+void DockPanel::on_hover(float mx, float my) {
+    hoverX = mx;
+    hoverY = my;
 }
 
 void DockPanel::draw_self(const RenderContext& ctx) {
@@ -194,39 +222,52 @@ void DockPanel::draw_self(const RenderContext& ctx) {
         ctx.draw_string("X", bx + (headerH - xw) * 0.5f,
                         ay + (headerH + ctx.cap_height(HUD_FONT * 0.8f)) * 0.5f - HUD_FONT * 0.8f, HUD_FONT * 0.8f);
     }
+
+    // resize affordance: the edge or corner under the cursor (or being dragged) lights up
+    const int hot = drag == Drag::Resize ? dragEdges : (hovered ? edge_at(hoverX, hoverY) : EDGE_NONE);
+    const vmath::vec4 lit(HUD_ACCENT[0], HUD_ACCENT[1], HUD_ACCENT[2], 1.0f);
+    auto bar = [&](float qx, float qy, float qw, float qh) {
+        ctx.draw_solid_quad(lit, vmath::translate(qx, qy, 0.0f) * vmath::scale(qw, qh, 1.0f));
+    };
     if (dock == Dock::Bottom && (resizeEdges & EDGE_TOP) && !collapsed) {
-        // drag handle on the top edge
-        ctx.draw_solid_quad(vmath::vec4(0.85f, 0.75f, 0.55f, 0.9f),
-                            vmath::translate(ax + w * 0.5f - 40.0f, ay + 1.0f, 0.0f) * vmath::scale(80.0f, 4.0f, 1.0f));
+        // drag handle on the top edge: a small grip, a full-width line when hot
+        if (hot & EDGE_TOP) bar(ax, ay, w, EDGE_LINE + 1.0f);
+        else ctx.draw_solid_quad(vmath::vec4(0.85f, 0.75f, 0.55f, 0.9f),
+                                 vmath::translate(ax + w * 0.5f - 40.0f, ay + 1.0f, 0.0f) * vmath::scale(80.0f, 4.0f, 1.0f));
+    } else {
+        if (hot & EDGE_LEFT)   bar(ax, ay, EDGE_LINE, h);
+        if (hot & EDGE_RIGHT)  bar(ax + w - EDGE_LINE, ay, EDGE_LINE, h);
+        if (hot & EDGE_TOP)    bar(ax, ay, w, EDGE_LINE);
+        if (hot & EDGE_BOTTOM) bar(ax, ay + h - EDGE_LINE, w, EDGE_LINE);
+        const bool l = hot & EDGE_LEFT, r = hot & EDGE_RIGHT, t = hot & EDGE_TOP, b = hot & EDGE_BOTTOM;
+        if ((l || r) && (t || b))
+            bar(l ? ax : ax + w - CORNER_SIZE, t ? ay : ay + h - CORNER_SIZE, CORNER_SIZE, CORNER_SIZE);
     }
 }
 
 void DockPanel::draw_children(const RenderContext& ctx) {
     if (headerExtras && !headerExtras->overlay) headerExtras->draw(ctx);
     if (collapsed || content->overlay) return;
-    push_clip_rect(ctx, abs_x() + BORDER, abs_y() + header_height(), w - BORDER * 2.0f, body_h());
+    push_clip_rect(ctx, abs_x() + BORDER, abs_y() + header_height(), viewW, viewH);
     content->draw(ctx);
     pop_clip_rect();
 }
 
 void DockPanel::draw_after(const RenderContext& ctx) {
-    if (maxScroll <= 0.0f || collapsed) return;
-    const float trackX = abs_x() + w - BORDER - SCROLLBAR_W;
-    const float trackY = abs_y() + header_height();
-    const float trackH = body_h();
-    ctx.draw_solid_quad(vmath::vec4(0.12f, 0.12f, 0.12f, 0.9f),
-                        vmath::translate(trackX, trackY, 0.0f) * vmath::scale(SCROLLBAR_W, trackH, 1.0f));
-    const float total = trackH + maxScroll;
-    const float thumbH = std::max(20.0f, trackH * trackH / total);
-    const float thumbY = trackY + (trackH - thumbH) * (scrollOffset / maxScroll);
-    ctx.draw_solid_quad(vmath::vec4(0.6f, 0.6f, 0.6f, 1.0f),
-                        vmath::translate(trackX + 2.0f, thumbY, 0.0f) * vmath::scale(SCROLLBAR_W - 4.0f, thumbH, 1.0f));
+    if (collapsed) return;
+    if (scrollY.needed())
+        draw_scrollbar(ctx, abs_x() + w - BORDER - SCROLLBAR_W, body_y(), viewH, true, scrollY);
+    if (scrollX.needed())
+        draw_scrollbar(ctx, body_x(), abs_y() + h - BORDER - SCROLLBAR_W, viewW, false, scrollX);
 }
 
-void DockPanel::scroll_from_mouse(float my) {
-    const float trackH = body_h();
-    if (trackH <= 0.0f) return;
-    scroll_to((my - abs_y() - header_height()) / trackH * maxScroll);
+void DockPanel::scroll_from_mouse(bool vertical, float mx, float my) {
+    if (vertical) {
+        scrollY.drag_thumb_to(my - body_y(), viewH);
+    } else {
+        scrollX.drag_thumb_to(mx - body_x(), viewW);
+    }
+    place_content();
 }
 
 void DockPanel::on_click(float mx, float my) {
@@ -248,9 +289,13 @@ void DockPanel::on_click(float mx, float my) {
         if (movable && dock == Dock::None) drag = Drag::Move;
         return;
     }
-    if (maxScroll > 0.0f && lx > w - BORDER - SCROLLBAR_W) {
-        drag = Drag::Scroll;
-        scroll_from_mouse(my);
+    if (collapsed) return;
+    if (scrollY.needed() && lx > w - BORDER - SCROLLBAR_W && ly < headerH + viewH) {
+        drag = Drag::ScrollY;
+        scroll_from_mouse(true, mx, my);
+    } else if (scrollX.needed() && ly > h - BORDER - SCROLLBAR_W && lx < BORDER + viewW) {
+        drag = Drag::ScrollX;
+        scroll_from_mouse(false, mx, my);
     }
 }
 
@@ -266,11 +311,10 @@ void DockPanel::on_drag(float mx, float my) {
             userPlaced = true;
             autoSize = false;
             const float sw = screen_w();
-            const float top = workTop;
             float nx = startX, ny = startY, nw = startW, nh = startH;
             const float hiH = maxH > 0.0f ? maxH : 100000.0f;
             if (dock == Dock::Bottom) {
-                nh = std::clamp(startH - dy, minH, std::min(hiH, screen_h() - top));
+                nh = std::clamp(startH - dy, minH, std::min(hiH, screen_h() - workTop));
             } else {
                 if (dragEdges & EDGE_LEFT) {
                     nx = std::max(0.0f, std::min(startX + dx, startX + startW - minW));
@@ -278,6 +322,7 @@ void DockPanel::on_drag(float mx, float my) {
                 }
                 if (dragEdges & EDGE_RIGHT) nw = std::clamp(startW + dx, minW, std::max(minW, sw - startX));
                 if (dragEdges & EDGE_TOP) {
+                    const float top = top_limit_for(nx);
                     ny = std::max(top, std::min(startY + dy, startY + startH - minH));
                     nh = std::min(hiH, startH + (startY - ny));
                 }
@@ -287,8 +332,11 @@ void DockPanel::on_drag(float mx, float my) {
             layout();
             break;
         }
-        case Drag::Scroll:
-            scroll_from_mouse(my);
+        case Drag::ScrollY:
+            scroll_from_mouse(true, mx, my);
+            break;
+        case Drag::ScrollX:
+            scroll_from_mouse(false, mx, my);
             break;
         default:
             break;
@@ -301,8 +349,9 @@ void DockPanel::on_release() {
     Widget::on_release();
 }
 
-bool DockPanel::on_scroll(float dy) {
-    if (maxScroll <= 0.0f || collapsed) return false;
-    scroll_to(scrollOffset - dy * SCROLL_STEP);
-    return true;
+bool DockPanel::on_scroll(float dx, float dy) {
+    if (collapsed) return false;
+    const bool used = scroll_wheel(scrollX, scrollY, dx, dy, SCROLL_STEP);
+    if (used) place_content();
+    return used;
 }
