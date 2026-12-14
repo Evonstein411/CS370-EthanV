@@ -84,6 +84,15 @@ struct DockPanel : Widget {
     int edge_at(float mx, float my) const;     // resize edges under the cursor
     static CursorShape cursor_for_edges(int edges);
 
+    // Close (X) button feedback, shared by every panel with this chrome (docks, file browser,
+    // dialogs): hover = reddish background and a bright X, pressed = darker red.
+    enum class CloseState { Normal, Hover, Pressed };
+    CloseState close_state() const;
+    bool over_close(float mx, float my) const;   // the X area of the header
+    static inline const vmath::vec4 CLOSE_HOVER_COLOR{0.78f, 0.24f, 0.18f, 1.0f};
+    static inline const vmath::vec4 CLOSE_PRESSED_COLOR{0.55f, 0.14f, 0.10f, 1.0f};
+    static inline const vmath::vec4 CLOSE_HOT_TEXT{1.0f, 0.97f, 0.94f, 1.0f};
+
     // body viewport in absolute coordinates (scrollbars excluded)
     float body_x() const { return abs_x() + BORDER; }
     float body_y() const { return abs_y() + header_height(); }
@@ -107,6 +116,7 @@ private:
     Drag drag = Drag::None;
     int dragEdges = EDGE_NONE;
     float hoverX = 0.0f, hoverY = 0.0f;
+    bool closeArmed = false;   // pressed on the X; it closes when released on the X (pressX/pressY follow the drag)
     float pressX = 0.0f, pressY = 0.0f;
     float startX = 0.0f, startY = 0.0f, startW = 0.0f, startH = 0.0f;
     void place_content();

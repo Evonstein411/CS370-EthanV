@@ -221,6 +221,18 @@ bool DockPanel::child_clipped(const Widget* child, float mx, float my) const {
     return !(mx >= bx && mx <= bx + body_w() && my >= by && my <= by + body_h());
 }
 
+bool DockPanel::over_close(float mx, float my) const {
+    if (!closable) return false;
+    const float lx = mx - abs_x(), ly = my - abs_y();
+    return lx > w - header_height() && lx <= w && ly >= 0.0f && ly < header_height();
+}
+
+DockPanel::CloseState DockPanel::close_state() const {
+    const bool over = over_close(hoverX, hoverY);
+    if (closeArmed) return over ? CloseState::Pressed : CloseState::Normal;
+    return hovered && over ? CloseState::Hover : CloseState::Normal;
+}
+
 void DockPanel::on_hover(float mx, float my) {
     hoverX = mx;
     hoverY = my;
@@ -244,11 +256,18 @@ void DockPanel::draw_self(const RenderContext& ctx) {
 
     if (closable) {
         const float bx = ax + w - headerH;
-        ctx.draw_solid_quad(HUD_BUTTON, vmath::translate(bx + 6.0f, ay + 6.0f, 0.0f) *
-                                        vmath::scale(headerH - 12.0f, headerH - 12.0f, 1.0f));
+        const CloseState state = close_state();
+        const vmath::vec4 bg = state == CloseState::Pressed ? CLOSE_PRESSED_COLOR
+                             : state == CloseState::Hover ? CLOSE_HOVER_COLOR : HUD_BUTTON;
+        ctx.draw_solid_quad(bg, vmath::translate(bx + 6.0f, ay + 6.0f, 0.0f) *
+                                vmath::scale(headerH - 12.0f, headerH - 12.0f, 1.0f));
         const float xw = ctx.text_width("X", HUD_FONT * 0.8f);
-        ctx.draw_string("X", bx + (headerH - xw) * 0.5f,
-                        ay + (headerH + ctx.cap_height(HUD_FONT * 0.8f)) * 0.5f - HUD_FONT * 0.8f, HUD_FONT * 0.8f);
+        const float xy = ay + (headerH + ctx.cap_height(HUD_FONT * 0.8f)) * 0.5f - HUD_FONT * 0.8f;
+        if (state == CloseState::Normal)
+            ctx.draw_string("X", bx + (headerH - xw) * 0.5f, xy, HUD_FONT * 0.8f);
+        else   // brighter X: drawn twice, slightly offset, to look bolder
+            for (float dx : {0.0f, 0.8f})
+                ctx.draw_string("X", bx + (headerH - xw) * 0.5f + dx, xy, HUD_FONT * 0.8f, CLOSE_HOT_TEXT);
     }
 
     // resize affordance: the edge or corner under the cursor (or being dragged) lights up
@@ -312,7 +331,7 @@ void DockPanel::on_click(float mx, float my) {
     }
     const float headerH = header_height();
     if (ly < headerH) {
-        if (closable && lx > w - headerH) { close(); return; }
+        if (closable && lx > w - headerH) { closeArmed = true; return; }   // closes on release
         if (collapsible && lx < ARROW_W) { set_collapsed(!collapsed); return; }
         if (movable && dock == Dock::None) drag = Drag::Move;
         return;
@@ -328,6 +347,7 @@ void DockPanel::on_click(float mx, float my) {
 }
 
 void DockPanel::on_drag(float mx, float my) {
+    if (closeArmed) { pressX = mx; pressY = my; return; }   // track the pointer for release on the X
     const float dx = mx - pressX;
     const float dy = my - pressY;
     switch (drag) {
@@ -373,6 +393,10 @@ void DockPanel::on_drag(float mx, float my) {
 }
 
 void DockPanel::on_release() {
+    if (closeArmed) {
+        closeArmed = false;
+        if (over_close(pressX, pressY)) { close(); return; }   // dragged off the X: no close
+    }
     drag = Drag::None;
     Widget::on_release();
 }

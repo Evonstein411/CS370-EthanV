@@ -844,6 +844,31 @@ int main() {
         d.get_panel()->hide();
     }
 
+    // ---- round 5: close (X) button hover / pressed feedback ----------------------------------
+    {
+        auto* cp = new DockPanel(300.0f, 200.0f, 360.0f, 240.0f, "Close Test");
+        cp->layout();
+        const float hh = cp->header_height();
+        const float xx = cp->abs_x() + cp->w - hh * 0.5f, xy = cp->abs_y() + hh * 0.5f;
+        hud.cursor(cp->abs_x() + 120.0f, xy);
+        check(cp->close_state() == DockPanel::CloseState::Normal, "X is normal while the cursor is elsewhere in the header");
+        hud.cursor(xx, xy);
+        check(cp->over_close(xx, xy) && cp->close_state() == DockPanel::CloseState::Hover, "hovering the X shows the hover state");
+        hud.mouse_button(xx, xy, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS);
+        check(cp->is_open() && cp->close_state() == DockPanel::CloseState::Pressed, "pressing the X shows the pressed state (not closed yet)");
+        hud.cursor(xx - 80.0f, xy + 60.0f);
+        check(cp->close_state() == DockPanel::CloseState::Normal, "dragging off the pressed X drops the pressed state");
+        hud.mouse_button(xx - 80.0f, xy + 60.0f, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
+        check(cp->is_open(), "releasing off the X does not close the panel");
+        hud.cursor(xx, xy);
+        click(xx, xy);
+        check(!cp->is_open(), "pressing and releasing on the X closes the panel");
+        cp->open();
+        hud.cursor(1600.0f, 900.0f);
+        check(cp->close_state() == DockPanel::CloseState::Normal, "leaving the panel clears the X hover");
+        cp->hide();
+    }
+
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }
