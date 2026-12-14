@@ -3,6 +3,7 @@
 // Widget construction and HUD hit-testing need no window or GL context; drawing is not tested.
 
 #include <cstdio>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -279,6 +280,49 @@ int main() {
     check(hud.find_topmost_widget(cx(lastRow), cy(lastRow)) == lastRow, "after scrolling to the end the last row is hit");
     list2->close();
     dp->close();
+
+
+    // ---- color picker ----------------------------------------------------------------------
+    {
+        bool roundTrip = true;
+        const float samples[][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}, {0.5f, 0.5f, 0.5f}, {0.2f, 0.7f, 0.4f},
+                                    {0.9f, 0.1f, 0.6f}, {0, 0, 0}, {1, 1, 1}, {0.33f, 0.12f, 0.95f}};
+        for (const auto& c : samples) {
+            const Rgb back = hsv_to_rgb(rgb_to_hsv({c[0], c[1], c[2]}));
+            if (std::fabs(back.r - c[0]) > 1e-4f || std::fabs(back.g - c[1]) > 1e-4f || std::fabs(back.b - c[2]) > 1e-4f)
+                roundTrip = false;
+        }
+        check(roundTrip, "RGB -> HSV -> RGB round trip");
+        const Hsv red = rgb_to_hsv({1, 0, 0}), blue = rgb_to_hsv({0, 0, 1});
+        check(std::fabs(red.h) < 1e-5f && std::fabs(blue.h - 2.0f / 3.0f) < 1e-5f && red.s == 1.0f && red.v == 1.0f,
+              "known hues: red 0, blue 2/3");
+    }
+    vmath::vec4 colorValue(0.2f, 0.4f, 0.6f, 1.0f);
+    int colorChanges = 0;
+    auto* swatch = new ColorSwatch(56.0f, 30.0f, &colorValue);
+    swatch->x = 300.0f; swatch->y = 300.0f;
+    swatch->on_change = [&colorChanges](const vmath::vec4&) { ++colorChanges; };
+    click(cx(swatch), cy(swatch));
+    ColorPicker* picker = swatch->picker;
+    check(swatch->picker_open() && picker->overlay, "clicking a swatch opens the picker as an overlay");
+    const vmath::vec4 shownColor = picker->color();
+    check(std::fabs(shownColor[0] - 0.2f) < 1e-4f && std::fabs(shownColor[1] - 0.4f) < 1e-4f &&
+          std::fabs(shownColor[2] - 0.6f) < 1e-4f, "picker starts at the property color");
+    // top-right corner of the square = full saturation and value of the current hue
+    const float sqX = picker->abs_x() + picker->square_x(), sqY = picker->abs_y() + picker->square_y();
+    click(sqX + ColorPicker::SQUARE - 1.0f, sqY + 1.0f);
+    const Hsv now = rgb_to_hsv({colorValue[0], colorValue[1], colorValue[2]});
+    check(colorChanges == 1 && now.s > 0.98f && now.v > 0.98f && std::fabs(now.h - rgb_to_hsv({0.2f, 0.4f, 0.6f}).h) < 0.01f,
+          "click in the square writes back the same vec4 with the hue kept");
+    click(picker->abs_x() + picker->hue_x() + 5.0f, sqY + 1.0f);
+    check(colorValue[0] > 0.98f && colorValue[1] < 0.05f && colorValue[2] < 0.05f, "top of the hue bar gives red");
+    click(picker->abs_x() + picker->alpha_x() + 5.0f, sqY + ColorPicker::SQUARE * 0.5f);
+    check(std::fabs(colorValue[3] - 0.5f) < 0.01f, "alpha bar sets alpha");
+    picker->set_color(vmath::vec4(0, 0, 0, 1));
+    picker->set_color(vmath::vec4(0.5f, 0.5f, 0.5f, 1));
+    check(picker->hsv.h < 0.01f || picker->hsv.h > 0.99f, "hue survives passing through black and grey");
+    click(1500.0f, 50.0f);
+    check(!swatch->picker_open(), "an outside click closes the picker");
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;

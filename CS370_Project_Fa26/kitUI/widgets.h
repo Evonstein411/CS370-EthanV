@@ -14,6 +14,7 @@
 #include "toolstrip.h"
 #include "checkbox.h"
 #include "dockpanel.h"
+#include "colorpicker.h"
 #include "scrollpanel.h"
 #include "filebrowser.h"
 #include "spacer.h"

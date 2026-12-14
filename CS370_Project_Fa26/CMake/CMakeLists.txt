@@ -163,6 +163,7 @@ set(COMMON_FILES
         ../kitUI/toolstrip.cpp
         ../kitUI/checkbox.cpp
         ../kitUI/dockpanel.cpp
+        ../kitUI/colorpicker.cpp
         ../kitUI/filebrowser.cpp
         ../kitUI/label.cpp
         ../kitUI/panel.cpp
@@ -374,6 +375,7 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/toolstrip.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/checkbox.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/dockpanel.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/colorpicker.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/scrollpanel.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/section.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/canvas.cpp
