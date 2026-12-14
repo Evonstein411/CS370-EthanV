@@ -3,6 +3,8 @@
 // Widget construction and HUD hit-testing need no window or GL context; drawing is not tested.
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -634,6 +636,85 @@ int main() {
         check(dlg->is_open() && !dlg->cancelButton, "show_message has just OK");
         click(cx(dlg->okButton), cy(dlg->okButton));
         check(!dlg->is_open(), "OK closes the message");
+    }
+
+    // ---- round 3: file browser -------------------------------------------------------------
+    {
+        namespace stdfs = std::filesystem;
+        const stdfs::path tmp = stdfs::temp_directory_path() / "desertfox_browser_test";
+        stdfs::remove_all(tmp);
+        stdfs::create_directories(tmp / "beta");
+        stdfs::create_directories(tmp / "Alpha" / "inner");
+        for (const char* n : {"x.png", "Y.PNG", "notes.txt", ".hidden.png"}) std::ofstream(tmp / n) << "x";
+        std::ofstream(tmp / "Alpha" / "deep.png") << "x";
+
+        auto* fb = new FileBrowser();
+        fb->set_filter({"png"});
+        std::string picked;
+        fb->onFileSelected = [&picked](const std::string& p) { picked = p; };
+        fb->open_browser(tmp.string());
+        check(fb->is_browser_open() && fb->overlay, "the file browser opens as an overlay panel");
+        std::vector<std::string> names;
+        for (const auto& e : fb->entries) names.push_back(e.name);
+        check(names == std::vector<std::string>({"Alpha", "beta", "x.png", "Y.PNG"}),
+              "folders first, then files passing the (case-insensitive) filter, sorted; dot files hidden");
+        check(fb->filterLabel->label == "Filter: .png", "the active filter is shown");
+        check(fb->x + fb->w <= 1640.0f && fb->y >= 0.0f, "it opens inside the window");
+        // single click selects, a second click on the same row is a double-click
+        Button* alpha = fb->entries[0].button;
+        click(cx(alpha), cy(alpha));
+        check(fb->selectedPath == (tmp / "Alpha").string() && fb->openButton->enabled && fb->is_browser_open(),
+              "a click selects without navigating or closing");
+        click(cx(alpha), cy(alpha));
+        check(stdfs::path(fb->currentPath) == tmp / "Alpha" && fb->selectedPath.empty(), "double-clicking a folder opens it");
+        check(fb->entries.size() == 2 && fb->entries[0].name == "inner" && fb->entries[1].name == "deep.png", "the subfolder is listed");
+        // breadcrumb: the last-but-one crumb is the test folder
+        Button* crumb = static_cast<Button*>(fb->crumbs->cells[fb->crumbs->cells.size() - 2].widget);
+        check(crumb->label == "desertfox_browser_test", "the breadcrumb lists every folder of the path");
+        click(cx(crumb), cy(crumb));
+        check(stdfs::path(fb->currentPath) == tmp, "clicking a breadcrumb navigates there");
+        click(cx(fb->upButton), cy(fb->upButton));
+        check(stdfs::path(fb->currentPath) == tmp.parent_path(), "Up goes to the parent folder");
+        fb->navigate(tmp.string());
+        // pick a file with Open
+        Button* xpng = fb->entries[2].button;
+        click(cx(xpng), cy(xpng));
+        click(cx(fb->openButton), cy(fb->openButton));
+        check(picked == (tmp / "x.png").string() && !fb->is_browser_open(), "Open picks the selected file and closes");
+        picked.clear();
+        fb->open_browser();
+        check(stdfs::path(fb->currentPath) == tmp, "reopening continues in the last folder");
+        Button* ypng = fb->entries[3].button;
+        click(cx(ypng), cy(ypng));
+        click(cx(ypng), cy(ypng));
+        check(picked == (tmp / "Y.PNG").string() && !fb->is_browser_open(), "double-clicking a file picks it");
+        // movable and resizable like the other panels, Escape closes
+        fb->open_browser();
+        const float hh = fb->header_height();
+        const float gx = fb->abs_x() + fb->w - hh - 20.0f, gy = fb->abs_y() + hh * 0.5f;
+        hud.cursor(gx, gy);
+        hud.mouse_button(gx, gy, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS);
+        hud.cursor(gx - 100.0f, gy + 50.0f);
+        hud.mouse_button(gx - 100.0f, gy + 50.0f, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
+        check(fb->userPlaced, "dragging the header moves the file browser");
+        const float oldW = fb->w;
+        const float ex = fb->abs_x() + fb->w - 2.0f, ey = fb->abs_y() + fb->h * 0.5f;
+        hud.cursor(ex, ey);
+        hud.mouse_button(ex, ey, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS);
+        hud.cursor(ex - 120.0f, ey);
+        hud.mouse_button(ex - 120.0f, ey, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
+        check(fb->w == oldW - 120.0f, "dragging its edge resizes the file browser");
+        check(hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS) && !fb->is_browser_open(), "Escape closes the file browser");
+        fb->open_browser();
+        const float closeX = fb->abs_x() + fb->w - hh * 0.5f, closeY = fb->abs_y() + hh * 0.5f;
+        picked.clear();
+        click(closeX, closeY);
+        check(!fb->is_browser_open() && picked.empty(), "X closes without picking");
+        fb->set_filter({});
+        fb->open_browser(tmp.string());
+        check(fb->entries.size() == 5, "without a filter every visible file is listed");
+        fb->close_browser();
+        stdfs::remove_all(tmp);
     }
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
