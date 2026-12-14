@@ -21,7 +21,7 @@ struct LightComponent : Component {
     float ambient = 0.0f;         // ambient = color * ambient
     float specular = 1.0f;        // specular = color * intensity * specular
     bool enabled = true;
-    bool castShadows = false;     // directional and spot only (point shadows come later)
+    bool castShadows = false;     // directional/spot: 2D shadow map; point: depth cubemap
     float spotCutoff = 30.0f;     // degrees, half angle of the cone
     float spotExponent = 8.0f;    // falloff toward the cone edge
 
@@ -31,7 +31,7 @@ struct LightComponent : Component {
     bool read_field(const std::string& key, std::istream& iss) override;
     void on_loaded() override {}
 
-    bool supports_shadows() const { return kind != LightKind::Point; }
+    bool supports_shadows() const { return true; }   // every kind (point lights via cubemaps)
 };
 
 #endif //CS370_FA26_LIGHTNODE_H

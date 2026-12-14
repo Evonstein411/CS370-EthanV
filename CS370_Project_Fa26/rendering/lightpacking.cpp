@@ -58,6 +58,17 @@ namespace {
 
     ShadowCaster make_caster(const LightUniform& u) {
         ShadowCaster s;
+        if (u.type == 2) {
+            // point: depth cubemap around the light, linear distance up to POINT_SHADOW_FAR
+            s.cube = true;
+            s.position = vmath::vec3(u.position[0], u.position[1], u.position[2]);
+            s.farPlane = POINT_SHADOW_FAR;
+            s.lightProj = vmath::perspective(90.0f, 1.0f, POINT_SHADOW_NEAR, POINT_SHADOW_FAR);
+            cube_face_views(s.position, s.faceViews);
+            s.lightView = s.faceViews[0];
+            s.lightSpace = s.lightProj * s.lightView;
+            return s;
+        }
         const vmath::vec3 dir(u.direction[0], u.direction[1], u.direction[2]);
         if (u.type == 1) {
             // directional: orthographic box around the scene origin, looking along the light
@@ -75,6 +86,12 @@ namespace {
         s.lightSpace = s.lightProj * s.lightView;
         return s;
     }
+}
+
+void cube_face_views(const vmath::vec3& pos, vmath::mat4 out[6]) {
+    static const vmath::vec3 dirs[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    static const vmath::vec3 ups[6]  = {{0, -1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}, {0, -1, 0}};
+    for (int i = 0; i < 6; ++i) out[i] = vmath::lookat(pos, pos + dirs[i], ups[i]);
 }
 
 PackedLights pack_lights(const Scene& scene) {

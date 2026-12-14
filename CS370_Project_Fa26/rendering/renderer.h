@@ -49,6 +49,8 @@ private:
     // lights (from LightComponents every frame) and shadow maps
     void update_lights(SceneModel& model, int width, int height);
     void draw_shadow_pass(Scene& scene, const ShadowCaster& caster, int slot);
+    void draw_point_shadow_pass(Scene& scene, const ShadowCaster& caster, int slot);   // 6 cubemap faces
+    void draw_depth_geometry(Scene& scene, GLint modelLoc, GLint posLoc);             // meshes only, positions
     void draw_light_gizmos(SceneModel& model, const ViewSetup& view);
 
     // camera components: render-to-texture targets and mirror passes (before the main pass)
@@ -70,6 +72,10 @@ private:
     GLint shadowProjLoc = -1, shadowCamLoc = -1, shadowModelLoc = -1, shadowPosLoc = -1;
     std::vector<GLuint> shadowFBOs;        // pooled: grows to MAX_SHADOW_LIGHTS, only when needed
     std::vector<GLuint> shadowTextures;
+    GLuint pointShadowProgram = 0;
+    GLint pointProjLoc = -1, pointCamLoc = -1, pointModelLoc = -1, pointPosLoc = -1, pointLightLoc = -1, pointFarLoc = -1;
+    std::vector<GLuint> shadowCubeFBOs;    // pooled per slot like the 2D maps
+    std::vector<GLuint> shadowCubeTextures;
     Material lightGizmoMaterial;           // unlit tint used for the light icons
     GLuint outlineFBO = 0;
     GLuint outlineMaskTex = 0;

@@ -42,6 +42,16 @@ void Renderer::initialize(int width, int height) {
     shadowCamLoc = glGetUniformLocation(shadowProgram, "light_cam_matrix");
     shadowModelLoc = glGetUniformLocation(shadowProgram, "model_matrix");
     shadowPosLoc = glGetAttribLocation(shadowProgram, "vPosition");
+    // point light shadows: linear distance into a depth cubemap (shaders/pointshadow.*)
+    ShaderInfo pointShaders[] = { {GL_VERTEX_SHADER, "../shaders/pointshadow.vert"},
+                                  {GL_FRAGMENT_SHADER, "../shaders/pointshadow.frag"}, {GL_NONE, nullptr} };
+    pointShadowProgram = LoadShaders(pointShaders);
+    pointProjLoc = glGetUniformLocation(pointShadowProgram, "light_proj_matrix");
+    pointCamLoc = glGetUniformLocation(pointShadowProgram, "light_cam_matrix");
+    pointModelLoc = glGetUniformLocation(pointShadowProgram, "model_matrix");
+    pointPosLoc = glGetAttribLocation(pointShadowProgram, "vPosition");
+    pointLightLoc = glGetUniformLocation(pointShadowProgram, "LightPos");
+    pointFarLoc = glGetUniformLocation(pointShadowProgram, "FarPlane");
 
     lightGizmoMaterial.data.mode = MaterialMode::SolidColor;
 
@@ -328,7 +338,8 @@ int Renderer::color_to_index(unsigned char r, unsigned char g, unsigned char b) 
 }
 // ---------------------------------------------------------------------------
 // Lights: pack enabled LightComponents into the UBO and render one depth map per shadow caster.
-// Lights with shadows off (and point lights) never get a shadow pass.
+// Directional/spot casters render one 2D depth map; point casters render a depth cubemap (six
+// passes). Lights with shadows off never get a shadow pass.
 
 void Renderer::update_lights(SceneModel& model, int width, int height) {
     Scene* scene = model.get_active_scene();
@@ -343,18 +354,29 @@ void Renderer::update_lights(SceneModel& model, int width, int height) {
         glBufferSubData(GL_UNIFORM_BUFFER, 0, packed.lights.size() * sizeof(LightUniform), packed.lights.data());
 
     std::vector<vmath::mat4> lightSpace;
-    std::vector<GLuint> textures;
+    std::vector<GLuint> textures, cubes;
+    std::vector<float> far;
     for (size_t i = 0; i < packed.shadows.size(); ++i) {
-        draw_shadow_pass(*scene, packed.shadows[i], static_cast<int>(i));
-        lightSpace.push_back(packed.shadows[i].lightSpace);
-        textures.push_back(shadowTextures[i]);
+        const ShadowCaster& caster = packed.shadows[i];
+        lightSpace.push_back(caster.lightSpace);
+        if (caster.cube) {
+            draw_point_shadow_pass(*scene, caster, static_cast<int>(i));
+            textures.push_back(0);
+            cubes.push_back(shadowCubeTextures[i]);
+            far.push_back(caster.farPlane);
+        } else {
+            draw_shadow_pass(*scene, caster, static_cast<int>(i));
+            textures.push_back(shadowTextures[i]);
+            cubes.push_back(0);
+            far.push_back(0.0f);
+        }
     }
     if (!packed.shadows.empty()) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, width, height);
         glCullFace(GL_BACK);
     }
-    materialRenderer.set_frame_lights(lightBuffer, static_cast<int>(packed.lights.size()), lightSpace, textures);
+    materialRenderer.set_frame_lights(lightBuffer, static_cast<int>(packed.lights.size()), lightSpace, textures, cubes, far);
 }
 
 void Renderer::draw_shadow_pass(Scene& scene, const ShadowCaster& caster, int slot) {
@@ -386,17 +408,63 @@ void Renderer::draw_shadow_pass(Scene& scene, const ShadowCaster& caster, int sl
     glUseProgram(shadowProgram);
     glUniformMatrix4fv(shadowProjLoc, 1, GL_FALSE, caster.lightProj);
     glUniformMatrix4fv(shadowCamLoc, 1, GL_FALSE, caster.lightView);
+    draw_depth_geometry(scene, shadowModelLoc, shadowPosLoc);
+}
+
+void Renderer::draw_depth_geometry(Scene& scene, GLint modelLoc, GLint posLoc) {
     scene.for_each_enabled([&](SceneNode* node) {
         const auto* mesh = node ? node->get_component<MeshComponent>() : nullptr;
         if (!mesh || mesh->mesh == NO_MESH || mesh->mesh >= VAOs.size()) return;
         const vmath::mat4 model = node->get_world_matrix();
-        glUniformMatrix4fv(shadowModelLoc, 1, GL_FALSE, model);
+        glUniformMatrix4fv(modelLoc, 1, GL_FALSE, model);
         glBindVertexArray(VAOs[mesh->mesh]);
         glBindBuffer(GL_ARRAY_BUFFER, ObjBuffers[mesh->mesh][PosBuffer]);
-        glVertexAttribPointer(static_cast<GLuint>(shadowPosLoc), posCoords, GL_FLOAT, GL_FALSE, 0, nullptr);
-        glEnableVertexAttribArray(static_cast<GLuint>(shadowPosLoc));
+        glVertexAttribPointer(static_cast<GLuint>(posLoc), posCoords, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glEnableVertexAttribArray(static_cast<GLuint>(posLoc));
         glDrawArrays(GL_TRIANGLES, 0, numVertices[mesh->mesh]);
     });
+}
+
+// Point light: six 90 degree passes into one depth cubemap. Each pass writes distance / far, so
+// the cost is about six 2D shadow passes at SHADOW_CUBE_SIZE (512) per point caster.
+void Renderer::draw_point_shadow_pass(Scene& scene, const ShadowCaster& caster, int slot) {
+    while (static_cast<int>(shadowCubeFBOs.size()) <= slot) {
+        GLuint tex = 0, fbo = 0;
+        glGenTextures(1, &tex);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, tex);
+        for (int f = 0; f < 6; ++f)
+            glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, 0, GL_DEPTH_COMPONENT24, SHADOW_CUBE_SIZE, SHADOW_CUBE_SIZE, 0,
+                         GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X, tex, 0);
+        glDrawBuffer(GL_NONE);
+        glReadBuffer(GL_NONE);
+        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+            fprintf(stderr, "Point shadow framebuffer %d incomplete\n", slot);
+        shadowCubeFBOs.push_back(fbo);
+        shadowCubeTextures.push_back(tex);
+    }
+
+    const GLuint tex = shadowCubeTextures[static_cast<size_t>(slot)];
+    glBindFramebuffer(GL_FRAMEBUFFER, shadowCubeFBOs[static_cast<size_t>(slot)]);
+    glViewport(0, 0, SHADOW_CUBE_SIZE, SHADOW_CUBE_SIZE);
+    glCullFace(GL_FRONT);
+    glUseProgram(pointShadowProgram);
+    glUniformMatrix4fv(pointProjLoc, 1, GL_FALSE, caster.lightProj);
+    glUniform3f(pointLightLoc, caster.position[0], caster.position[1], caster.position[2]);
+    glUniform1f(pointFarLoc, caster.farPlane);
+    for (int f = 0; f < 6; ++f) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X + f, tex, 0);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        glUniformMatrix4fv(pointCamLoc, 1, GL_FALSE, caster.faceViews[f]);
+        draw_depth_geometry(scene, pointModelLoc, pointPosLoc);
+    }
 }
 
 void Renderer::draw_light_gizmos(SceneModel& model, const ViewSetup& camera) {

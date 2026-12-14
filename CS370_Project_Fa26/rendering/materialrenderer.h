@@ -28,8 +28,10 @@ public:
 
     // Per-frame light state from Renderer: the LightBuffer UBO holding count lights, and the
     // shadow maps / light-space matrices of the shadow-casting lights (index = shadowIndex).
+    // Point casters use cubeTextures[slot] (0 otherwise) and shadowFar[slot].
     void set_frame_lights(GLuint lightBuffer, int count, const std::vector<vmath::mat4>& lightSpace,
-                          const std::vector<GLuint>& shadowTextures);
+                          const std::vector<GLuint>& shadowTextures,
+                          const std::vector<GLuint>& cubeTextures = {}, const std::vector<float>& shadowFar = {});
 
 private:
     struct ProgramInfo {
@@ -37,6 +39,7 @@ private:
         GLint vPos = -1, vNorm = -1, vTex = -1, vTang = -1, vBiTang = -1;
         GLint proj = -1, camera = -1, model = -1, normal = -1, eye = -1;
         GLint material = -1, numLights = -1, tint = -1, shadowMaps = -1, lightSpace = -1;
+        GLint shadowCubes = -1, shadowFar = -1;
         GLint numLayers = -1, layerBlend = -1, layerFactor = -1, layerMap[4] = {-1, -1, -1, -1};
         GLint normalMap = -1, useNormalMap = -1, unlit = -1, layerScreen = -1, viewportSize = -1;
         GLuint lightsBlock = GL_INVALID_INDEX, materialsBlock = GL_INVALID_INDEX;
@@ -53,6 +56,8 @@ private:
     int frameLightCount = 0;
     std::vector<vmath::mat4> frameLightSpace;
     std::vector<GLuint> frameShadowTextures;
+    std::vector<GLuint> frameShadowCubes;   // per slot, 0 for 2D casters
+    std::vector<float> frameShadowFar;
     static GLuint build_program(const char* vertexPath, const char* fragmentPath);
     GLuint materialBuffer = 0;
     GLuint samplers[3] = {0, 0, 0};        // indexed by TextureWrap

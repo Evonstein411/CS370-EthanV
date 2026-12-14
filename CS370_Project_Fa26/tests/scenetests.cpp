@@ -236,7 +236,7 @@ int main() {
         dir->rotation = vmath::vec3(-68.2f, 15.56f, 0.0f);
         dir->get_component<LightComponent>()->castShadows = true;
         SceneNode* pt = add_light(lit, nullptr, "pointshadow", LightKind::Point);
-        pt->get_component<LightComponent>()->castShadows = true;   // point shadows not supported yet
+        pt->get_component<LightComponent>()->castShadows = true;   // point light: cubemap slot
 
         PackedLights packed = pack_lights(lit);
         check(packed.lights.size() == 3 && packed.enabledCount == 3, "disabled and hierarchy-disabled lights are skipped");
@@ -246,8 +246,10 @@ int main() {
         const LightUniform& d = packed.lights[1];
         check(d.type == 1 && near(d.direction[0], -0.268f, 0.01f) && near(d.direction[1], -0.894f, 0.01f) &&
               near(d.direction[2], -0.358f, 0.01f), "directional uses the node's forward axis (default fill direction)");
-        check(packed.shadows.size() == 1 && d.shadowIndex == 0 && packed.lights[2].shadowIndex == -1,
-              "shadow slot only for the directional caster, none for the point light");
+        check(packed.shadows.size() == 2 && d.shadowIndex == 0 && packed.lights[2].shadowIndex == 1 &&
+              packed.lights[0].shadowIndex == -1, "shadow slots for the directional and point casters, none for the non-caster");
+        check(!packed.shadows[0].cube && packed.shadows[1].cube && near(packed.shadows[1].farPlane, POINT_SHADOW_FAR),
+              "the point caster uses a cubemap with the point far plane");
         {
             // the scene origin must land inside the directional shadow map's depth range
             const vmath::mat4& m = packed.shadows[0].lightSpace;
@@ -279,6 +281,47 @@ int main() {
         check(static_cast<int>(mp.shadows.size()) == MAX_SHADOW_LIGHTS && mp.lights[MAX_SHADOW_LIGHTS].shadowIndex == -1,
               "shadow casters capped at MAX_SHADOW_LIGHTS");
 
+        // point shadows: cube face views and shared slot allocation
+        {
+            auto xf = [](const vmath::mat4& m, const vmath::vec4& v) {   // m * v (column-major)
+                vmath::vec4 r(0.0f, 0.0f, 0.0f, 0.0f);
+                for (int i = 0; i < 4; ++i)
+                    for (int j = 0; j < 4; ++j) r[i] += m[j][i] * v[j];
+                return r;
+            };
+            const vmath::vec3 lp(2.0f, 3.0f, -1.0f);
+            vmath::mat4 faces[6];
+            cube_face_views(lp, faces);
+            const vmath::vec3 axes[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+            bool facesOk = true;
+            for (int f = 0; f < 6; ++f) {
+                // the face's axis lies straight ahead (-Z in view space); the light is at the origin
+                const vmath::vec4 ahead = xf(faces[f], vmath::vec4(lp[0] + axes[f][0], lp[1] + axes[f][1], lp[2] + axes[f][2], 1.0f));
+                const vmath::vec4 origin = xf(faces[f], vmath::vec4(lp[0], lp[1], lp[2], 1.0f));
+                facesOk = facesOk && near(ahead[0], 0.0f) && near(ahead[1], 0.0f) && near(ahead[2], -1.0f) &&
+                          near(origin[0], 0.0f) && near(origin[1], 0.0f) && near(origin[2], 0.0f);
+            }
+            check(facesOk, "cube face views look along +X,-X,+Y,-Y,+Z,-Z from the light");
+            const vmath::vec4 upX = xf(faces[0], vmath::vec4(lp[0], lp[1] - 1.0f, lp[2], 1.0f));
+            const vmath::vec4 upY = xf(faces[2], vmath::vec4(lp[0], lp[1], lp[2] + 1.0f, 1.0f));
+            check(near(upX[1], 1.0f) && near(upY[1], 1.0f), "cube faces use the GL cubemap up vectors (-Y, +Z for +Y)");
+
+            Scene mixed;
+            const LightKind kinds[6] = {LightKind::Point, LightKind::Spot, LightKind::Point, LightKind::Directional,
+                                        LightKind::Point, LightKind::Spot};
+            for (int i = 0; i < 6; ++i)
+                add_light(mixed, nullptr, "m" + std::to_string(i), kinds[i])->get_component<LightComponent>()->castShadows = true;
+            PackedLights mx = pack_lights(mixed);
+            bool slotsOk = static_cast<int>(mx.shadows.size()) == MAX_SHADOW_LIGHTS;
+            for (int i = 0; i < 6 && slotsOk; ++i)
+                slotsOk = mx.lights[static_cast<size_t>(i)].shadowIndex == (i < MAX_SHADOW_LIGHTS ? i : -1);
+            check(slotsOk, "point and other casters share the MAX_SHADOW_LIGHTS slots in scene order");
+            check(mx.shadows.size() == 4 && mx.shadows[0].cube && !mx.shadows[1].cube && mx.shadows[2].cube && !mx.shadows[3].cube,
+                  "only point casters get cubemaps");
+            check(SHADOW_CUBE_TEXTURE_UNIT == SHADOW_TEXTURE_UNIT + MAX_SHADOW_LIGHTS && SHADOW_CUBE_TEXTURE_UNIT + MAX_SHADOW_LIGHTS <= 16,
+                  "cubemap units follow the 2D shadow units and fit 16 units");
+        }
+
         // property visibility per type
         LightComponent probe;
         auto visible = [&probe](LightKind kind) {
@@ -291,7 +334,7 @@ int main() {
         };
         const std::string dn = visible(LightKind::Directional), pn = visible(LightKind::Point), sn = visible(LightKind::Spot);
         check(dn.find("shadows") != std::string::npos && dn.find("Spot cutoff") == std::string::npos, "directional: shadows, no spot fields");
-        check(pn.find("shadows") == std::string::npos && pn.find("Spot") == std::string::npos && pn.find("falloff") == std::string::npos, "point: no shadows, no spot fields");
+        check(pn.find("shadows") != std::string::npos && pn.find("Spot") == std::string::npos && pn.find("falloff") == std::string::npos, "point: shadows, no spot fields");
         check(sn.find("shadows") != std::string::npos && sn.find("Spot cutoff") != std::string::npos &&
               sn.find("falloff") != std::string::npos, "spot: shadows and spot fields");
         check(sn.find("Type") != std::string::npos && sn.find("Light on") != std::string::npos &&

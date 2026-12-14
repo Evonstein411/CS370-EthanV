@@ -32,6 +32,8 @@ void MaterialRenderer::initialize() {
         p.numLights = glGetUniformLocation(id, "NumLights");
         p.shadowMaps = glGetUniformLocation(id, "shadowMaps");
         p.lightSpace = glGetUniformLocation(id, "LightSpace");
+        p.shadowCubes = glGetUniformLocation(id, "shadowCubes");
+        p.shadowFar = glGetUniformLocation(id, "ShadowFar");
         p.tint = glGetUniformLocation(id, "Tint");
         p.numLayers = glGetUniformLocation(id, "NumLayers");
         p.layerBlend = glGetUniformLocation(id, "LayerBlend");
@@ -55,6 +57,11 @@ void MaterialRenderer::initialize() {
             GLint units[MAX_SHADOW_LIGHTS];
             for (int i = 0; i < MAX_SHADOW_LIGHTS; ++i) units[i] = SHADOW_TEXTURE_UNIT + i;
             glUniform1iv(p.shadowMaps, MAX_SHADOW_LIGHTS, units);
+        }
+        if (p.shadowCubes >= 0) {
+            GLint units[MAX_SHADOW_LIGHTS];
+            for (int i = 0; i < MAX_SHADOW_LIGHTS; ++i) units[i] = SHADOW_CUBE_TEXTURE_UNIT + i;
+            glUniform1iv(p.shadowCubes, MAX_SHADOW_LIGHTS, units);
         }
         if (p.lightsBlock != GL_INVALID_INDEX) glUniformBlockBinding(id, p.lightsBlock, 0);
         if (p.materialsBlock != GL_INVALID_INDEX) glUniformBlockBinding(id, p.materialsBlock, 1);
@@ -161,6 +168,18 @@ void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::
             glBindTexture(GL_TEXTURE_2D, frameShadowTextures[i]);
         }
     }
+    if (p.shadowCubes >= 0) {
+        for (size_t i = 0; i < frameShadowCubes.size(); ++i) {
+            if (!frameShadowCubes[i]) continue;
+            glActiveTexture(GL_TEXTURE0 + SHADOW_CUBE_TEXTURE_UNIT + static_cast<GLenum>(i));
+            glBindTexture(GL_TEXTURE_CUBE_MAP, frameShadowCubes[i]);
+        }
+    }
+    if (p.shadowFar >= 0) {
+        GLfloat far[MAX_SHADOW_LIGHTS] = {0.0f, 0.0f, 0.0f, 0.0f};
+        for (size_t i = 0; i < frameShadowFar.size() && i < static_cast<size_t>(MAX_SHADOW_LIGHTS); ++i) far[i] = frameShadowFar[i];
+        glUniform1fv(p.shadowFar, MAX_SHADOW_LIGHTS, far);
+    }
     if (p.materialsBlock != GL_INVALID_INDEX) {
         const int slot = slot_for(material);
         glBindBufferRange(GL_UNIFORM_BUFFER, 1, materialBuffer, 0, MAX_MATERIAL_SLOTS * sizeof(MaterialUniform));
@@ -224,7 +243,10 @@ void MaterialRenderer::draw(GLuint mesh, const Material& material, const vmath::
 }
 
 void MaterialRenderer::set_frame_lights(GLuint lightBuffer, int count, const std::vector<vmath::mat4>& lightSpace,
-                                        const std::vector<GLuint>& shadowTextures) {
+                                        const std::vector<GLuint>& shadowTextures,
+                                        const std::vector<GLuint>& cubeTextures, const std::vector<float>& shadowFar) {
+    frameShadowCubes = cubeTextures;
+    frameShadowFar = shadowFar;
     frameLightBuffer = lightBuffer;
     frameLightCount = count;
     frameLightSpace = lightSpace;

@@ -39,7 +39,7 @@ layout (std140) uniform MaterialBuffer {
 uniform int Material;
 uniform int NumLights;     // lights packed from enabled LightComponents this frame
 
-// shadow maps of directional/spot lights with castShadows (depth from the light's view)
+// 2D shadow maps of directional/spot lights with castShadows (depth from the light's view)
 uniform sampler2D shadowMaps[MAX_SHADOW_LIGHTS];
 uniform mat4 LightSpace[MAX_SHADOW_LIGHTS];
 
@@ -54,6 +54,28 @@ float shadow_factor(int s, vec3 P, vec3 N, vec3 L)
     for (int x = -1; x <= 1; ++x)
         for (int y = -1; y <= 1; ++y)
             lit += (c.z - bias > texture(shadowMaps[s], c.xy + vec2(x, y) * texel).r) ? 0.0 : 1.0;
+    return lit / 9.0;
+}
+
+// point lights with castShadows: depth cubemap of distance / ShadowFar (same slot index s)
+uniform samplerCube shadowCubes[MAX_SHADOW_LIGHTS];
+uniform float ShadowFar[MAX_SHADOW_LIGHTS];
+
+float point_shadow_factor(int s, vec3 P, vec3 N, vec3 L, vec3 lightPos)
+{
+    vec3 d = P - lightPos;
+    float current = length(d);
+    float far = ShadowFar[s];
+    if (far <= 0.0 || current >= far) return 1.0;
+    float bias = max(0.08 * (1.0 - dot(N, L)), 0.03);
+    float radius = 0.01 + 0.004 * current;          // PCF: center + 8 diagonal taps
+    const vec3 taps[9] = vec3[](vec3(0.0), vec3(1, 1, 1), vec3(1, -1, 1), vec3(-1, -1, 1), vec3(-1, 1, 1),
+                                vec3(1, 1, -1), vec3(1, -1, -1), vec3(-1, -1, -1), vec3(-1, 1, -1));
+    float lit = 0.0;
+    for (int i = 0; i < 9; ++i) {
+        float closest = texture(shadowCubes[s], d + taps[i] * radius).r * far;
+        lit += (current - bias > closest) ? 0.0 : 1.0;
+    }
     return lit / 9.0;
 }
 
@@ -105,8 +127,12 @@ vec3 phong(vec3 N, vec3 V, vec3 P, vec3 baseColor)
             continue;
         }
 
-        if (Lights[i].shadowIndex >= 0)
-            attenuation *= shadow_factor(Lights[i].shadowIndex, P, N, L);
+        if (Lights[i].shadowIndex >= 0) {
+            if (Lights[i].type == 2)
+                attenuation *= point_shadow_factor(Lights[i].shadowIndex, P, N, L, vec3(Lights[i].position));
+            else
+                attenuation *= shadow_factor(Lights[i].shadowIndex, P, N, L);
+        }
         float diff = max(0.0, dot(N, L)) * attenuation;
         rgb += diff * vec3(Lights[i].diffuse * m.diffuse) * baseColor;
         if (diff > 0.0) {

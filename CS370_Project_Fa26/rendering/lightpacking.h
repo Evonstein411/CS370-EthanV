@@ -34,7 +34,16 @@ struct ShadowCaster {
     vmath::mat4 lightProj;
     vmath::mat4 lightView;
     vmath::mat4 lightSpace;         // lightProj * lightView
+    // point lights: omnidirectional depth cubemap, one view per face (+X,-X,+Y,-Y,+Z,-Z)
+    bool cube = false;
+    vmath::vec3 position = vmath::vec3(0.0f, 0.0f, 0.0f);
+    float farPlane = 0.0f;
+    vmath::mat4 faceViews[6];
 };
+
+// The GL cubemap face views from pos (90 degree faces, the usual up vectors), in the
+// GL_TEXTURE_CUBE_MAP_POSITIVE_X + i order.
+void cube_face_views(const vmath::vec3& pos, vmath::mat4 out[6]);
 
 struct PackedLights {
     std::vector<LightUniform> lights;     // at most MAX_LIGHTS
@@ -44,8 +53,8 @@ struct PackedLights {
 };
 
 // Pure CPU: walks nodes enabled in the hierarchy in scene order, takes the first MAX_LIGHTS
-// enabled LightComponents, and gives shadow slots to the first MAX_SHADOW_LIGHTS directional or
-// spot lights that have castShadows on. No GL calls, so it is covered by headless tests.
+// enabled LightComponents, and gives shadow slots to the first MAX_SHADOW_LIGHTS lights (any
+// type) that have castShadows on. No GL calls, so it is covered by headless tests.
 PackedLights pack_lights(const Scene& scene);
 LightUniform pack_light(const LightComponent& light, const vmath::mat4& world);
 vmath::vec3 node_forward(const vmath::mat4& world);   // world-space -Z axis, normalized
