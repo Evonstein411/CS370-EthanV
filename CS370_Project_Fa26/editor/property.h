@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <filesystem>
+#include "../content/assettype.h"
 #include "../common/vmath.h"
 
 enum class PropertyType {
@@ -29,7 +31,23 @@ struct Property {
     // The properties panel rebuilds after Enum/Bool edits, so the visible set follows the data.
     std::function<bool()> visibleIf;
 
+    // Optional, for asset pickers: the value (asset path) behind each enumNames entry, which
+    // then holds short display names. addAsset other than Unknown gives the dropdown a
+    // "+ Add..." row that creates an asset of that type and selects it.
+    std::vector<std::string> enumValues;
+    AssetType addAsset = AssetType::Unknown;
+
     bool is_visible() const { return !visibleIf || visibleIf(); }
+
+    // Index of a value (asset path, or its short name) among the choices, -1 if absent.
+    int choice_for(const std::string& value) const {
+        for (size_t i = 0; i < enumValues.size(); ++i)
+            if (enumValues[i] == value) return static_cast<int>(i);
+        const std::string base = std::filesystem::path(value).stem().string();
+        for (size_t i = 0; i < enumNames.size(); ++i)
+            if (enumNames[i] == value || enumNames[i] == base) return static_cast<int>(i);
+        return -1;
+    }
 };
 
 #endif

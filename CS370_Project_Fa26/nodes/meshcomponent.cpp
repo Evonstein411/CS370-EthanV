@@ -1,3 +1,4 @@
+#include "../content/assetnames.h"
 #include "meshcomponent.h"
 
 #include <iostream>
@@ -55,6 +56,7 @@ void MeshComponent::collect_properties(std::vector<Property>& out) {
         },
         0.0f, 0.0f, meshChoices
     });
+    out.back().addAsset = AssetType::Mesh;
 
     // Material: any .dfmat under the assets folder
     const std::vector<std::string> files = MaterialLibrary::instance().list_material_files();
@@ -71,6 +73,8 @@ void MeshComponent::collect_properties(std::vector<Property>& out) {
             if (idx >= 0 && idx < static_cast<int>(files.size()))
                 set_material(MaterialLibrary::instance().get(files[static_cast<size_t>(idx)]));
         },
-        0.0f, 0.0f, files
+        0.0f, 0.0f, asset_display_names(files)   // short names; the paths stay in enumValues
     });
+    out.back().enumValues = files;
+    out.back().addAsset = AssetType::Material;
 }

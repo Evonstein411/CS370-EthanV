@@ -1,3 +1,4 @@
+#include "../content/assetnames.h"
 #include "materialeditor.h"
 
 #include <algorithm>
@@ -22,6 +23,15 @@ namespace {
     int choice_index(const std::vector<std::string>& choices, const std::string& value) {
         const auto it = std::find(choices.begin(), choices.end(), value);
         return it == choices.end() ? 0 : static_cast<int>(it - choices.begin());
+    }
+}
+
+namespace {
+    // texture pickers show short names; the paths stay in enumValues, and "+ Add..." imports one
+    void as_texture_choice(Property& p) {
+        p.enumValues = p.enumNames;
+        p.enumNames = asset_display_names(p.enumValues);
+        p.addAsset = AssetType::Texture;
     }
 }
 
@@ -78,6 +88,7 @@ void collect_material_properties(const Material_ptr& m, const std::vector<std::s
                            });
                        },
                        0.0f, 0.0f, textures});
+        as_texture_choice(out.back());
         if (li >= d.layers.size()) break;
         if (li > 0)
             out.push_back({"  blend", PropertyType::Enum,
@@ -102,6 +113,7 @@ void collect_material_properties(const Material_ptr& m, const std::vector<std::s
                    [apply, textures](const void* p) { const int v = *static_cast<const int*>(p);
                        apply([v, textures](MaterialAsset& md) { md.normalMap = v <= 0 ? std::string() : textures[static_cast<size_t>(v)]; }); },
                    0.0f, 0.0f, textures});
+        as_texture_choice(out.back());
     if (!d.normalMap.empty())
         out.push_back({"  wrap", PropertyType::Enum,
                        [m](void* p) { *static_cast<int*>(p) = static_cast<int>(m->data.normalWrap); },
