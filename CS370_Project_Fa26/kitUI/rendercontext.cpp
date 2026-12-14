@@ -173,11 +173,24 @@ void RenderContext::draw_string(const std::string& text,
 }
 
 float RenderContext::text_width(const std::string& text, float size) const {
+    return measure_text(text, size);
+}
+
+float measure_text(const std::string& text, float size) {
+    const bool baked = glyphs['M' - 32].xadvance > 0.0f;
     const float scale = size / 32.0f;
     float width = 0.0f;
     for (char c : text) {
         if (c < 32 || c > 126) continue;
-        width += glyphs[c - 32].xadvance * scale;
+        width += baked ? glyphs[c - 32].xadvance * scale : size * 0.55f;
     }
     return width;
+}
+
+std::string ellipsize(const std::string& text, float size, float maxW) {
+    if (measure_text(text, size) <= maxW) return text;
+    std::string cut = text;
+    while (!cut.empty() && measure_text(cut + "...", size) > maxW) cut.pop_back();
+    if (cut.empty()) return measure_text("...", size) <= maxW ? std::string("...") : std::string();
+    return cut + "...";
 }

@@ -33,6 +33,12 @@ struct RenderContext {
 
 vmath::mat4 make_hud_ortho(int width, int height);
 
+// Text width without a draw context (layout code, headless tests). Uses the baked font once it
+// is loaded, otherwise a fixed estimate (0.55 * size per character).
+float measure_text(const std::string& text, float size);
+// text cut to fit maxW with a trailing "..." ("Scene Gr..."); "" when not even "..." fits
+std::string ellipsize(const std::string& text, float size, float maxW);
+
 // Nested clipping (GL scissor) in top-left HUD coordinates; each push intersects the current clip.
 void push_clip_rect(const RenderContext& ctx, float x, float y, float w, float h);
 void pop_clip_rect();

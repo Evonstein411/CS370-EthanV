@@ -31,8 +31,16 @@ void ToolStrip::add_separator() {
 
 TextField<float>* ToolStrip::add_number_field(const std::string& label, std::function<float()> getter,
                                               std::function<void(float)> setter, int precision) {
+    // same box, colors and font as the tool buttons; the value sits in a slightly darker inset
     auto* tf = new TextField<float>(toolW, toolH, label, 6, true);
     tf->textSize = toolTextSize;
+    tf->fixedSize = true;
+    tf->centerText = true;
+    tf->prefW = toolW;
+    tf->prefH = toolH;
+    tf->color = idleColor;
+    tf->fieldColor = fieldColor;
+    tf->textColor = TEXT_COLOR;
     tf->onCommit = [setter](float v) { if (setter) setter(v); };
     if (vertical) add(tf, 0, nextSlot++);
     else add(tf, nextSlot++, 0);

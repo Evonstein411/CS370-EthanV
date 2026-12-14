@@ -27,6 +27,8 @@ struct TextField : Widget {
     float textSize = HUD_FONT;
     float labelW = 0.0f;
     bool isNum = false;
+    bool fixedSize = false;   // keep w/h as given (tool strips) instead of sizing to the text
+    bool centerText = false;  // label and text centered vertically, thin field inset
 
     T* value = nullptr;
     std::function<void(const T&)> onCommit;
@@ -102,6 +104,12 @@ bool TextField<T>::valid_number(const std::string& s) {
 
 template<typename T>
 void TextField<T>::resize(const RenderContext& ctx) {
+    if (fixedSize) {
+        labelW = label.empty() ? 4.0f : ctx.text_width(label, textSize) + 10.0f;
+        prefW = w;
+        prefH = h;
+        return;
+    }
     if (label.empty()) {
         labelW = HUD_PAD_X;
     } else {
@@ -136,12 +144,14 @@ void TextField<T>::draw_self(const RenderContext& ctx) {
 
     vmath::mat4 model = vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(w, h, 1.0f);
     ctx.draw_solid_quad(color, model);
-    ctx.draw_string(label, ax + 8.0f, ay + 8.0f, textSize);
+    const float inset = centerText ? 3.0f : 6.0f;
+    const float textY = centerText ? ay + (h + ctx.cap_height(textSize)) * 0.5f - textSize : ay + 8.0f;
+    ctx.draw_string(label, ax + (centerText ? 5.0f : 8.0f), textY, textSize);
 
     const float boxX = ax + labelW;
-    const float boxY = ay + 6.0f;
-    float boxH = h - 12.0f;
-    float boxW = w - labelW - HUD_PAD_X;
+    const float boxY = ay + inset;
+    float boxH = h - inset * 2.0f;
+    float boxW = w - labelW - (centerText ? inset : HUD_PAD_X);
     if (boxW < HUD_PAD_X) boxW = HUD_PAD_X;
     if (boxH < HUD_PAD_Y) boxH = HUD_PAD_Y;
 
@@ -149,12 +159,12 @@ void TextField<T>::draw_self(const RenderContext& ctx) {
     ctx.draw_solid_quad(editable ? fieldColor : disabledColor, boxModel);
 
     vmath::vec4 tc = editable ? textColor : DISABLED_TEXT_COLOR;
-    ctx.draw_string(text, boxX + 6.0f, boxY + 2.0f, textSize, tc);
+    ctx.draw_string(text, boxX + (centerText ? 4.0f : 6.0f), centerText ? textY : boxY + 2.0f, textSize, tc);
 
     if (focused) {
         float textW = ctx.text_width(text, textSize);
-        float caretX = boxX + 6.0f + textW + 1.0f;
-        float caretY = boxY + 10.0f;
+        float caretX = boxX + (centerText ? 4.0f : 6.0f) + textW + 1.0f;
+        float caretY = centerText ? boxY + 3.0f : boxY + 10.0f;
         draw_caret(ctx, caretX, caretY);
     }
 }
@@ -164,7 +174,7 @@ void TextField<T>::draw_caret(const RenderContext& ctx, float caretX, float care
     if (fmod(static_cast<float>(glfwGetTime()), 1.0f) > 0.5f) return;
 
     constexpr float cw = 2.0f;
-    float ch = textSize - 8.0f;
+    float ch = centerText ? h - 12.0f : textSize - 8.0f;
     vmath::mat4 model = vmath::translate(caretX, caretY, 0.0f) * vmath::scale(cw, ch, 1.0f);
     ctx.draw_solid_quad(textColor, model);
 }

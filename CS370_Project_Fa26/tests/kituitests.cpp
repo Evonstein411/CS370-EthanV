@@ -234,10 +234,10 @@ int main() {
     drag(dp->abs_x() + dp->w - 2.0f, dp->abs_y() + dp->h * 0.5f, 99999.0f, dp->abs_y() + dp->h * 0.5f);
     check(dp->x + dp->w == 1640.0f, "right edge resize clamps to the screen");
     drag(dp->abs_x() + dp->w - 2.0f, dp->abs_y() + dp->h * 0.5f, -99999.0f, dp->abs_y() + dp->h * 0.5f);
-    check(dp->w == dp->minW, "resize never goes below the minimum width");
+    check(dp->w == dp->min_width(), "resize never goes below the minimum width");
     const float bottomY = dp->abs_y() + dp->h - 2.0f, cornerX = dp->abs_x() + dp->w - 2.0f;
     drag(cornerX, bottomY, cornerX + 80.0f, bottomY + 60.0f);
-    check(dp->w == dp->minW + 80.0f && dp->h > 200.0f, "corner drag resizes width and height together");
+    check(dp->w == dp->min_width() + 80.0f && dp->h > 200.0f, "corner drag resizes width and height together");
     drag(dp->abs_x() + dp->w - 2.0f, dp->abs_y() + dp->h - 2.0f, 99999.0f, 99999.0f);
     check(dp->y + dp->h <= 960.0f, "bottom resize clamps to the work area");
 
@@ -505,6 +505,60 @@ int main() {
     check(picker->hsv.h < 0.01f || picker->hsv.h > 0.99f, "hue survives passing through black and grey");
     click(1500.0f, 50.0f);
     check(!swatch->picker_open(), "an outside click closes the picker");
+
+    // ---- round 3: tool strip field size, compact auto-width menus, ellipsized titles -------
+    {
+        auto* strip3 = new ToolStrip();
+        strip3->x = 900.0f; strip3->y = 600.0f;
+        Button* tool = strip3->add_tool("World", [] {});
+        float spd = 1.0f;
+        TextField<float>* spdField = strip3->add_number_field("Spd", [&spd] { return spd; }, [&spd](float v) { spd = v; });
+        strip3->layout();
+        check(spdField->w == tool->w && spdField->h == tool->h && spdField->fixedSize,
+              "the speed field has exactly the tool buttons' size");
+        check(spdField->textSize == tool->textSize, "the speed field uses the tool strip font size");
+        strip3->hide();
+
+        auto* view = new MenuDropdown(110.0f, 52.0f, "View");
+        view->x = 1300.0f; view->y = 700.0f;
+        auto yes = [] { return true; };
+        view->set_items({{"Scene Graph", [] {}, yes}, {"Material Editor", [] {}, yes},
+                         {"Content Drawer", [] {}, yes}, {"Tool Strip", [] {}, yes}});
+        view->open_menu();
+        PopupList* vp = view->popup;
+        bool fits = true;
+        for (Button* b : vp->items)
+            fits = fits && (HUD_PAD_X + b->textInset + measure_text(b->label, vp->textSize) + HUD_PAD_X <= b->w);
+        check(vp->is_open() && fits, "every View row is wide enough for its label plus the check box");
+        check(vp->w >= measure_text("Material Editor", vp->textSize) + vp->items[0]->textInset, "menu width grows to the widest label");
+        check(vp->row_height() < HUD_CONTROL_H && vp->row_height() >= MenuDropdown::MENU_TEXT + 8.0f,
+              "menu rows are compact but keep padding around the text");
+        view->close_menu();
+        view->set_items({{"A", [] {}}});
+        view->open_menu();
+        check(view->popup->w == view->w, "a menu with short labels is as wide as its button");
+        view->close_menu();
+        view->hide();
+
+        check(ellipsize("Scene Graph", 32.0f, 1000.0f) == "Scene Graph", "ellipsize leaves text that fits alone");
+        const std::string cut = ellipsize("Scene Graph", 32.0f, 120.0f);
+        check(cut.size() > 3 && cut.substr(cut.size() - 3) == "..." && measure_text(cut, 32.0f) <= 120.0f,
+              "ellipsize cuts long text and ends it with ...");
+        auto* tp = new DockPanel(600.0f, 600.0f, 400.0f, 200.0f, "Scene Graph");
+        tp->content->add(new Box(0, 0, 50, 40), 0, 0);
+        tp->resize_to(400.0f, 200.0f);
+        check(tp->display_title() == "Scene Graph", "a wide panel shows its whole title");
+        tp->resize_to(tp->min_width() + 20.0f, 200.0f);
+        const std::string shown = tp->display_title();
+        check(shown != "Scene Graph" && shown.size() > 3 && shown.substr(shown.size() - 3) == "...",
+              "a narrow panel ellipsizes its title");
+        check(30.0f + measure_text(shown, HUD_FONT) <= tp->w - tp->header_height(),
+              "the ellipsized title ends before the X button");
+        tp->resize_to(40.0f, 200.0f);
+        check(tp->w == tp->min_width() && tp->w > 40.0f, "panels cannot get narrower than the title minimum");
+        check(!tp->display_title().empty(), "at the minimum width a few letters of the title stay visible");
+        tp->close();
+    }
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;

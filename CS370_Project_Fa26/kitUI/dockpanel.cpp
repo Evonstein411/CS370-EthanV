@@ -17,7 +17,7 @@ DockPanel::DockPanel(float x, float y, float w, float h, std::string title)
     content->drawBackground = false;
     add_child(content);
     raiseOnClick = true;
-    titleW = static_cast<float>(this->title.size()) * HUD_FONT * 0.5f;   // estimate until drawn
+    titleW = measure_text(this->title, HUD_FONT);
 }
 
 float DockPanel::screen_w() const {
@@ -63,6 +63,27 @@ void DockPanel::clear_content() {
     content->children.clear();
 }
 
+float DockPanel::title_x() const {
+    return collapsible ? ARROW_W : HUD_PAD_X;
+}
+
+float DockPanel::close_w() const {
+    return closable ? header_height() : 0.0f;
+}
+
+std::string DockPanel::display_title() const {
+    float avail = w - title_x() - close_w() - HUD_PAD_X;
+    if (headerExtras && !headerExtras->cells.empty()) avail -= headerExtras->w + 16.0f;
+    return ellipsize(title, HUD_FONT, avail);
+}
+
+float DockPanel::min_width() const {
+    // room for the arrow, a few title letters plus "..." and the close button
+    const std::string shortest = title.size() <= 4 ? title : title.substr(0, 3) + "...";
+    const float header = title_x() + measure_text(shortest, HUD_FONT) + close_w() + HUD_PAD_X;
+    return std::max(minW, header);
+}
+
 float DockPanel::header_height() const {
     float hh = HUD_FONT + HUD_PAD_Y * 2.0f;
     if (headerExtras && !headerExtras->cells.empty()) hh = std::max(hh, headerExtras->h + 4.0f);
@@ -92,6 +113,7 @@ void DockPanel::layout() {
     const float sh = screen_h();
     if (headerExtras) headerExtras->layout();
     const float headerH = header_height();
+    titleW = measure_text(display_title(), HUD_FONT);
     if (headerExtras) {
         headerExtras->x = (collapsible ? ARROW_W : HUD_PAD_X) + titleW + 16.0f;
         headerExtras->y = (headerH - headerExtras->h) * 0.5f;
@@ -99,11 +121,11 @@ void DockPanel::layout() {
 
     content->layout();   // natural size of the rows
     if (autoSize) {
-        w = std::max(minW, content->w + BORDER * 2.0f + (scrollY.needed() ? SCROLLBAR_W : 0.0f));
+        w = std::max(min_width(), content->w + BORDER * 2.0f + (scrollY.needed() ? SCROLLBAR_W : 0.0f));
         panelH = headerH + content->h + BORDER + (scrollX.needed() ? SCROLLBAR_W : 0.0f);
     }
     if (maxW > 0.0f) w = std::min(w, maxW);
-    w = std::min(std::max(w, minW), sw);
+    w = std::min(std::max(w, min_width()), sw);
     panelH = std::max(panelH, std::min(minH, sh));
     if (maxH > 0.0f) panelH = std::min(panelH, maxH);
 
@@ -198,7 +220,6 @@ void DockPanel::on_hover(float mx, float my) {
 }
 
 void DockPanel::draw_self(const RenderContext& ctx) {
-    titleW = ctx.text_width(title, HUD_FONT);
     layout();
     const float ax = abs_x(), ay = abs_y();
     const float headerH = header_height();
@@ -212,7 +233,7 @@ void DockPanel::draw_self(const RenderContext& ctx) {
         ctx.draw_string(collapsed ? ">" : "v", textX, textY, HUD_FONT);
         textX = ax + ARROW_W;
     }
-    ctx.draw_string(title, textX, textY, HUD_FONT);
+    ctx.draw_string(display_title(), textX, textY, HUD_FONT);
 
     if (closable) {
         const float bx = ax + w - headerH;
@@ -317,10 +338,10 @@ void DockPanel::on_drag(float mx, float my) {
                 nh = std::clamp(startH - dy, minH, std::min(hiH, screen_h() - workTop));
             } else {
                 if (dragEdges & EDGE_LEFT) {
-                    nx = std::max(0.0f, std::min(startX + dx, startX + startW - minW));
+                    nx = std::max(0.0f, std::min(startX + dx, startX + startW - min_width()));
                     nw = startW + (startX - nx);
                 }
-                if (dragEdges & EDGE_RIGHT) nw = std::clamp(startW + dx, minW, std::max(minW, sw - startX));
+                if (dragEdges & EDGE_RIGHT) nw = std::clamp(startW + dx, min_width(), std::max(min_width(), sw - startX));
                 if (dragEdges & EDGE_TOP) {
                     const float top = top_limit_for(nx);
                     ny = std::max(top, std::min(startY + dy, startY + startH - minH));

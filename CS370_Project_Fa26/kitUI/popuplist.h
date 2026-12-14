@@ -20,6 +20,7 @@ struct PopupList : Panel {
     float textSize = HUD_FONT;
     float scrollbarW = 14.0f;
     float pad = 2.0f;
+    float rowPad = HUD_PAD_Y;  // vertical padding above and below a row's text
     float gap = 2.0f;
     vmath::vec4 itemColor = HUD_BUTTON;
     vmath::vec4 currentColor = HUD_ACCENT;
@@ -43,7 +44,10 @@ struct PopupList : Panel {
     void close();
     bool is_open() const { return overlay && !hidden; }
 
-    float row_height() const { return textSize + HUD_PAD_Y * 2.0f + 4.0f; }
+    float row_height() const { return textSize + rowPad * 2.0f + 4.0f; }
+    // Width that shows every label (and the footer) unclipped, including the check box inset
+    // and a scrollbar when one is needed; at least minWidth.
+    float fit_width(float minWidth = 0.0f) const;
     int item_count() const { return static_cast<int>(items.size()); }
     bool scrollable() const { return item_count() > visibleRows; }
     void scroll_to(int index);           // clamps; keeps rows laid out

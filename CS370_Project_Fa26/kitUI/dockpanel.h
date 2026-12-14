@@ -70,6 +70,10 @@ struct DockPanel : Widget {
     void clear_content();
 
     float header_height() const;
+    // The title as drawn: cut with "..." when the panel is too narrow for it.
+    std::string display_title() const;
+    // minW, raised so the arrow, a few letters of the title and the X always fit
+    float min_width() const;
     void move_to(float nx, float ny);          // clamped on the next layout()
     void resize_to(float nw, float nh);        // turns autoSize off
     void scroll_to(float offset) { scrollY.scroll_to(offset); place_content(); }
@@ -104,6 +108,8 @@ private:
     float pressX = 0.0f, pressY = 0.0f;
     float startX = 0.0f, startY = 0.0f, startW = 0.0f, startH = 0.0f;
     void place_content();
+    float title_x() const;    // title start, after the collapse arrow
+    float close_w() const;    // width of the X button area
     void scroll_from_mouse(bool vertical, float mx, float my);
     float screen_w() const;
     float screen_h() const;

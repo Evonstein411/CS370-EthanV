@@ -26,6 +26,7 @@ struct ToolStrip : Panel {
     float toolTextSize = 22.0f;
     vmath::vec4 idleColor = vmath::vec4(0.16f, 0.16f, 0.18f, 0.70f);
     vmath::vec4 activeColor = HUD_ACCENT;
+    vmath::vec4 fieldColor = vmath::vec4(0.08f, 0.08f, 0.09f, 0.80f);   // number field value inset
     std::vector<Tool> tools;
     struct NumberField {
         TextField<float>* field = nullptr;

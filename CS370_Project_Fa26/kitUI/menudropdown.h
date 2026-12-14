@@ -19,7 +19,10 @@ struct MenuDropdown : Button {
 
     std::vector<Item> items;
     PopupList* popup = nullptr;
-    float itemWidth = 220.0f;     // popup width, grown to the widest label when drawn
+    float itemWidth = 0.0f;       // minimum popup width; it always grows to the widest label
+    static constexpr float MENU_TEXT = 26.0f;    // menu rows: smaller text, tight padding
+    static constexpr float MENU_ROW_PAD = 4.0f;
+    float popup_width() const;    // width the open popup gets
 
     MenuDropdown(float w, float h, std::string label);
 

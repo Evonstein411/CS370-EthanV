@@ -36,6 +36,16 @@ void PopupList::set_items(const std::vector<std::string>& labels, const std::fun
     layout();
 }
 
+float PopupList::fit_width(float minWidth) const {
+    float widest = 0.0f;
+    for (const Button* b : items)
+        widest = std::max(widest, measure_text(b->label, textSize) + b->textInset);
+    if (footer) widest = std::max(widest, measure_text(footer->label, textSize));
+    float width = widest + HUD_PAD_X * 2.0f + pad * 2.0f + 8.0f;
+    if (item_count() > maxVisible) width += scrollbarW + 2.0f;
+    return std::max(minWidth, width);
+}
+
 void PopupList::set_checks(const std::vector<std::function<bool()>>& newChecks) {
     checks = newChecks;
     bool any = false;

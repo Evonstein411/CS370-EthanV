@@ -5,6 +5,8 @@
 MenuDropdown::MenuDropdown(float w, float h, std::string label) : Button(w, h, std::move(label)) {
     popup = new PopupList();
     popup->maxVisible = 14;
+    popup->textSize = MENU_TEXT;
+    popup->rowPad = MENU_ROW_PAD;
     popup->on_dismiss = [this] { close_menu(); };
     add_child(popup);
 }
@@ -35,9 +37,13 @@ void MenuDropdown::rebuild_popup() {
     dirty = false;
 }
 
+float MenuDropdown::popup_width() const {
+    return popup->fit_width(std::max(itemWidth, w));
+}
+
 void MenuDropdown::open_menu() {
     if (dirty) rebuild_popup();
-    popup->open_for(h, 0.0f, std::max(itemWidth, w));
+    popup->open_for(h, 0.0f, popup_width());
 }
 
 void MenuDropdown::close_menu() {
@@ -45,11 +51,6 @@ void MenuDropdown::close_menu() {
 }
 
 void MenuDropdown::draw_self(const RenderContext& ctx) {
-    // widest label decides the popup width
-    float widest = 0.0f;
-    for (const Item& it : items) widest = std::max(widest, ctx.text_width(it.label, popup->textSize));
-    itemWidth = std::max(itemWidth, widest + HUD_PAD_X * 2.0f + 8.0f);
-
     const std::string base = label;
     label = base + (is_open() ? " ^" : " v");
     Button::draw_self(ctx);
