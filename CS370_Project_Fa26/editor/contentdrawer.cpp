@@ -16,7 +16,7 @@ void ContentDrawer::init() {
     panel->resizeEdges = DockPanel::EDGE_TOP;
     panel->minH = MIN_HEIGHT;
     panel->color = HUD_CANVAS;
-    header = panel->header_extras();   // Up, breadcrumbs and actions live in the header
+    header = panel->header_extras();   // breadcrumbs and actions live in the header (".." tile goes up)
     header->gapX = 4.0f;
     body = panel->content;             // tiles scroll when the drawer is short
     body->padX = 0.0f;
@@ -57,6 +57,7 @@ void ContentDrawer::open_context_menu(const std::string& relativePath, float x, 
 }
 
 Tile* ContentDrawer::tile_for(const std::string& relativePath) const {
+    if (relativePath == PARENT_TILE) return parentTile;
     for (const auto& t : tiles)
         if (t.relativePath == relativePath) return t.tile;
     return nullptr;
@@ -113,19 +114,23 @@ void ContentDrawer::update() {
     panel->layout();   // docked: full width along the bottom edge
 
     const AssetEntry* selected = model.get_assets().find(selectedPath);
+    const bool parentSel = parent_selected();
     if (actionButton) {
         const char* label = selected ? asset_type_info(selected->type).actionLabel : "";
-        actionButton->set_label(selected && *label ? label : "Open");
-        actionButton->set_enabled(selected && *label);
+        actionButton->set_label(selected && *label && !parentSel ? label : "Open");
+        actionButton->set_enabled(parentSel || (selected && *label));
     }
     for (auto& t : tiles)
         t.tile->selected = (t.relativePath == selectedPath);
+    if (parentTile) parentTile->selected = parentSel;
 }
 
 void ContentDrawer::rebuild() {
     dirty = false;
     lastAssetRevision = model.get_assets().get_revision();
-    if (!selectedPath.empty() && !model.get_assets().find(selectedPath)) selectedPath.clear();
+    if (selectedPath == PARENT_TILE) {
+        if (currentFolder.empty()) selectedPath.clear();
+    } else if (!selectedPath.empty() && !model.get_assets().find(selectedPath)) selectedPath.clear();
     if (!model.get_assets().find(currentFolder) && !currentFolder.empty())
         currentFolder.clear();   // folder vanished after a rescan
     rebuild_header();
@@ -137,11 +142,6 @@ void ContentDrawer::rebuild_header() {
     actionButton = nullptr;
     int col = 0;
 
-
-    auto* up = new Button(48.0f, 40.0f, "Up");
-    up->set_enabled(!currentFolder.empty());
-    up->on_press = [this] { navigate(AssetDatabase::parent_folder(currentFolder)); };
-    header->add(up, col++, 0);
 
     // breadcrumb: assets > meshes > props, each segment navigates
     auto* rootCrumb = new Button(48.0f, 40.0f, "assets");
@@ -184,6 +184,19 @@ void ContentDrawer::rebuild_body() {
     const auto entries = model.get_assets().list(currentFolder);
     int i = 0;
     createTile = nullptr;
+    parentTile = nullptr;
+    // ".." first (before "+") while below the assets root, like the file browser
+    if (!currentFolder.empty()) {
+        const vmath::vec4 c = asset_type_info(AssetType::Folder).tileColor;
+        parentTile = new Tile(TILE_W, TILE_H, "..", "..", c);
+        parentTile->on_select = [this] {
+            selectedPath = PARENT_TILE;
+            if (onSelect) onSelect(selectedPath);
+        };
+        parentTile->on_activate = [this] { navigate(AssetDatabase::parent_folder(currentFolder)); };
+        body->add(parentTile, i % lastColumns, i / lastColumns);
+        ++i;
+    }
     // "+" tile first, when the folder belongs to an asset type that can be created or imported
     if (const AssetTypeInfo* info = asset_type_for_folder(currentFolder); info && info->create != AssetCreate::None) {
         const vmath::vec4 c = info->tileColor;
@@ -192,7 +205,7 @@ void ContentDrawer::rebuild_body() {
         body->add(createTile, i % lastColumns, i / lastColumns);
         ++i;
     }
-    if (entries.empty() && !createTile) {
+    if (entries.empty() && !createTile && !parentTile) {
         body->add(new Label(200.0f, 40.0f, "(empty folder)"), 0, 0);
         return;
     }
@@ -229,6 +242,11 @@ void ContentDrawer::set_collapsed(bool newCollapsed) {
 }
 
 void ContentDrawer::select(const std::string& relativePath) {
+    if (relativePath == PARENT_TILE) {   // the ".." tile, only meaningful below the root
+        if (!currentFolder.empty()) selectedPath = PARENT_TILE;
+        if (onSelect) onSelect(selectedPath);
+        return;
+    }
     const std::string folder = AssetDatabase::parent_folder(relativePath);
     if (folder != currentFolder && model.get_assets().find(relativePath)) {
         currentFolder = folder;
@@ -239,6 +257,10 @@ void ContentDrawer::select(const std::string& relativePath) {
 }
 
 void ContentDrawer::activate(const std::string& relativePath) {
+    if (relativePath == PARENT_TILE) {
+        if (!currentFolder.empty()) navigate(AssetDatabase::parent_folder(currentFolder));
+        return;
+    }
     const AssetEntry* e = model.get_assets().find(relativePath);
     if (!e) return;
     if (e->type == AssetType::Folder) {
@@ -264,5 +286,5 @@ void ContentDrawer::run_primary_action() {
 const AssetEntry* ContentDrawer::asset_for_widget(const Widget* w) const {
     for (const auto& t : tiles)
         if (t.tile == w) return model.get_assets().find(t.relativePath);
-    return nullptr;
+    return nullptr;   // ".." and "+" are not assets
 }

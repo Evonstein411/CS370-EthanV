@@ -12,7 +12,8 @@
 // Engine-style content browser docked along the bottom of the window (View).
 // Shows the AssetDatabase one folder at a time as an icon grid. Click selects, double-click
 // opens/adds/assigns through EditorController, tiles can be dragged onto the scene graph or
-// the viewport. All asset behavior lives in the controller; this class only presents it.
+// the viewport. Below the assets root the first tile is ".." (before the "+" tile): click
+// selects it, double-click or Open goes to the parent folder; it has no context menu. All asset behavior lives in the controller; this class only presents it.
 class ContentDrawer {
 public:
     ContentDrawer(SceneModel& model, EditorController& controller);
@@ -59,7 +60,10 @@ public:
     void open_context_menu(const std::string& relativePath, float x, float y);
     void run_create();                   // the "+" tile of the current folder
     Tile* get_create_tile() const { return createTile; }
-    Tile* tile_for(const std::string& relativePath) const;
+    Tile* tile_for(const std::string& relativePath) const;   // PARENT_TILE ("..") finds the ".." tile
+    Tile* get_parent_tile() const { return parentTile; }
+    bool parent_selected() const { return selectedPath == PARENT_TILE; }
+    static constexpr const char* PARENT_TILE = "..";
 
 private:
     SceneModel& model;
@@ -71,6 +75,7 @@ private:
     Button* actionButton = nullptr;
     ContextMenu* contextMenu = nullptr;
     Tile* createTile = nullptr;          // "+" tile of the folder's asset type, if any
+    Tile* parentTile = nullptr;          // ".." tile while below the assets root
     unsigned lastAssetRevision = 0;
 
     struct TileRef {
@@ -80,7 +85,7 @@ private:
     std::vector<TileRef> tiles;
 
     std::string currentFolder;
-    std::string selectedPath;
+    std::string selectedPath;            // relative asset path, PARENT_TILE for "..", or ""
     bool dirty = true;
     int lastColumns = -1;
 

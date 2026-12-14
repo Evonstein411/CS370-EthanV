@@ -391,6 +391,20 @@ if(DESERTFOX_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/tile.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/spacer.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/filebrowser.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../editor/contentdrawer.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../scene/scenemodel.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/camera.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/assetdatabase.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/assettype.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/materialasset.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../content/materiallibrary.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../scene/scene.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/scenenode.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/transformmath.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/meshcomponent.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/lightcomponent.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../nodes/cameracomponent.cpp
+            ${CMAKE_SOURCE_DIR}/common/objloader.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/textfield.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/rendercontext.cpp
             ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/stbimpl.cpp

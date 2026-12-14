@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../kitUI/hud.h"
+#include "../editor/contentdrawer.h"
 #include "../kitUI/widgets.h"
 #include "../common/GLFWutils.h"
 
@@ -793,6 +794,63 @@ int main() {
         pp->close();
     }
 
+    // ---- round 5: content drawer ".." tile ---------------------------------------------------
+    {
+        // the controller is only used for create/import/open of real assets, which this test never
+        // triggers; its methods are stubbed below
+        alignas(EditorController) static unsigned char storage[sizeof(EditorController)];
+        EditorController& controller = *reinterpret_cast<EditorController*>(storage);
+        SceneModel model;
+        ContentDrawer d(model, controller);
+        d.init();
+        d.update();
+        check(!d.get_parent_tile(), "drawer: no .. tile at the assets root");
+        bool upButton = false;
+        for (auto& c : d.get_panel()->header_extras()->cells)
+            if (auto* b = dynamic_cast<Button*>(c.widget); b && b->label == "Up") upButton = true;
+        check(!upButton, "drawer: the separate Up button is gone");
+        d.navigate("materials");
+        d.update();
+        Tile* up = d.get_parent_tile();
+        check(up && up->label == "..", "drawer: a .. tile shows in a subfolder");
+        if (up) {
+            const auto& cells = d.get_panel()->content->cells;
+            check(!cells.empty() && cells[0].widget == up, "drawer: .. is the first tile");
+            if (d.get_create_tile() && cells.size() > 1)
+                check(cells[1].widget == d.get_create_tile(), "drawer: .. comes before the + tile");
+            click(cx(up), cy(up));
+            d.update();
+            check(d.parent_selected() && d.get_current_folder() == "materials", "drawer: a click on .. selects it");
+            hud.mouse_button(cx(up), cy(up), GLFW_MOUSE_BUTTON_RIGHT, GLFW_PRESS);
+            hud.mouse_button(cx(up), cy(up), GLFW_MOUSE_BUTTON_RIGHT, GLFW_RELEASE);
+            check(!d.get_context_menu()->is_open(), "drawer: .. has no context menu");
+            Button* open = nullptr;
+            for (auto& c : d.get_panel()->header_extras()->cells)
+                if (auto* b = dynamic_cast<Button*>(c.widget); b && b->label == "Open") open = b;
+            check(open && open->enabled, "drawer: Open is enabled while .. is selected");
+            if (open) click(cx(open), cy(open));
+            d.update();
+            check(d.get_current_folder().empty() && !d.get_parent_tile(), "drawer: Open on .. goes to the parent (root)");
+            d.navigate("materials");
+            d.update();
+            Tile* up2 = d.get_parent_tile();
+            if (up2) { click(cx(up2), cy(up2)); click(cx(up2), cy(up2)); }
+            d.update();
+            check(up2 && d.get_current_folder().empty(), "drawer: double-clicking .. goes to the parent");
+            d.navigate("meshes");
+            d.update();
+            check(d.get_parent_tile() != nullptr, "drawer: .. again in another subfolder");
+        }
+        d.get_panel()->hide();
+    }
+
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }
+
+// Stubs for the content drawer test: EditorController needs a Renderer, and the drawer only calls
+// these for creating, importing or opening real assets.
+bool EditorController::can_create_asset(AssetType) const { return false; }
+std::string EditorController::create_asset(AssetType) { return {}; }
+void EditorController::rescan_assets() {}
+bool EditorController::activate_asset(const AssetEntry&) { return false; }
