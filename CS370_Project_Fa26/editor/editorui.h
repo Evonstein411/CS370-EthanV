@@ -120,9 +120,7 @@ private:
     MenuDropdown* addMenu = nullptr;      // Add: object, lights, camera, mirror
     MenuDropdown* sceneMenu = nullptr;    // Scene: new, load, save, save as
     MenuDropdown* editorMenu = nullptr;   // Editor: delete, clear selection, panels
-    Button* cameraModeButton = nullptr;
-    Button* gizmoModeButton = nullptr;    // MOVE / ROTATE / SCALE (W, E, R)
-    Button* gizmoSpaceButton = nullptr;   // WORLD / LOCAL (X)
+    ToolStrip* toolStrip = nullptr;       // Ortho/Persp, Move/Rot/Scl (W/E/R), World/Local (X)
 
 
     Section* sceneGraphSection = nullptr;

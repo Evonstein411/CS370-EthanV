@@ -26,17 +26,25 @@ void EditorUI::init() {
     topbar = new Panel(1640.0f, 64.0f);
     build_menus();
 
-    gizmoModeButton = new Button(110.0f, 40.0f, gizmo_mode_label(model.get_gizmo_mode()));
-    gizmoModeButton->on_press = [this] { controller.cycle_gizmo_mode(); };
-    topbar->add(gizmoModeButton, 3, 0);
-
-    gizmoSpaceButton = new Button(110.0f, 40.0f, gizmo_space_label(model.get_gizmo_space()));
-    gizmoSpaceButton->on_press = [this] { controller.toggle_gizmo_space(); };
-    topbar->add(gizmoSpaceButton, 4, 0);
-
-    cameraModeButton = new Button(160.0f, 40.0f, "ORTHO");
-    cameraModeButton->on_press = [this] { toggle_camera_mode(); };
-    topbar->add(cameraModeButton, 5, 0);
+    // tool strip: camera mode, gizmo mode, gizmo space, left of the scene graph.
+    // Highlights come from the model, so W/E/R/X and the camera toggle show up here too.
+    toolStrip = new ToolStrip();
+    toolStrip->add_tool("Ortho", [this] { if (model.get_active_camera_mode() != CameraMode::ORTHO) toggle_camera_mode(); },
+                        [this] { return model.get_active_camera_mode() == CameraMode::ORTHO; });
+    toolStrip->add_tool("Persp", [this] { if (model.get_active_camera_mode() == CameraMode::ORTHO) toggle_camera_mode(); },
+                        [this] { return model.get_active_camera_mode() != CameraMode::ORTHO; });
+    toolStrip->add_separator();
+    struct GizmoTool { const char* label; GizmoMode mode; };
+    const GizmoTool gizmoTools[] = { {"Move", GizmoMode::Translate}, {"Rot", GizmoMode::Rotate}, {"Scl", GizmoMode::Scale} };
+    for (const GizmoTool& t : gizmoTools) {
+        const GizmoMode mode = t.mode;
+        toolStrip->add_tool(t.label, [this, mode] { controller.set_gizmo_mode(mode); },
+                            [this, mode] { return model.get_gizmo_mode() == mode; });
+    }
+    toolStrip->add_separator();
+    toolStrip->add_tool("World", [this] { controller.toggle_gizmo_space(); },
+                        [this] { return model.get_gizmo_space() == GizmoSpace::Local; },
+                        [this] { return std::string(model.get_gizmo_space() == GizmoSpace::Local ? "Local" : "World"); });
 
     // scene graph
     sceneGraphSection = new Section(HUD::instance().get_screen_width()-220.0f, 75.0f, 220.0f, 0.0f, "Scene Graph");
@@ -170,11 +178,12 @@ void EditorUI::update() {
     for (auto& row : rows)
         row.pull();
 
-    // hotkeys change the gizmo too, so the buttons follow the model
-    if (gizmoModeButton && gizmoModeButton->label != gizmo_mode_label(model.get_gizmo_mode()))
-        gizmoModeButton->set_label(gizmo_mode_label(model.get_gizmo_mode()));
-    if (gizmoSpaceButton && gizmoSpaceButton->label != gizmo_space_label(model.get_gizmo_space()))
-        gizmoSpaceButton->set_label(gizmo_space_label(model.get_gizmo_space()));
+    // tool strip sits just left of the scene graph, under the top bar
+    if (toolStrip && sceneGraphSection) {
+        toolStrip->x = sceneGraphSection->x - toolStrip->w - 6.0f;
+        toolStrip->y = sceneGraphSection->y;
+        toolStrip->refresh();   // W/E/R/X change the model; the strip follows
+    }
 }
 
 void EditorUI::apply() {
@@ -331,10 +340,6 @@ void EditorUI::confirm_save() {
 
 void EditorUI::toggle_camera_mode() {
     controller.toggle_camera_mode();
-    if (cameraModeButton) {
-        bool ortho = model.get_active_camera_mode() == CameraMode::ORTHO;
-        cameraModeButton->set_label(ortho ? "ORTHO" : "PERSPECTIVE");
-    }
 }
 
 
