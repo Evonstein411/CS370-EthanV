@@ -29,6 +29,7 @@ void EditorUI::init() {
     // tool strip: camera mode, gizmo mode, gizmo space, left of the scene graph.
     // Highlights come from the model, so W/E/R/X and the camera toggle show up here too.
     toolStrip = new ToolStrip();
+    toolStrip->set_priority(5);   // stays above the Material panel when that grows wide
     toolStrip->add_tool("Ortho", [this] { if (model.get_active_camera_mode() != CameraMode::ORTHO) toggle_camera_mode(); },
                         [this] { return model.get_active_camera_mode() == CameraMode::ORTHO; });
     toolStrip->add_tool("Persp", [this] { if (model.get_active_camera_mode() == CameraMode::ORTHO) toggle_camera_mode(); },
@@ -55,13 +56,18 @@ void EditorUI::init() {
     sceneGraphPanel->on_drop_callback = [this](Widget* source) { return handle_scene_graph_drop(source, nullptr); };
     sceneGraphSection->add(sceneGraphPanel);
     sceneGraphSection->collapsed = false;
+    sceneGraphSection->set_priority(4);
 
     // properties
     propertiesPanel = new Panel(0.0f, 75.0f, 320.0f, 0.0f);
 
     propertiesSection = new Section(320.0f, 0.0f, "Properties");
     propertiesPanel->add(propertiesSection, 0, 0);
-    materialEditor.init(propertiesPanel, 1);
+
+    // material panel: its own panel beside Properties, shown/hidden on its own
+    materialEditor.init();
+    materialEditor.startAdd = [this](AssetType type, MaterialEditor::AssetCreated done) { start_add_asset(type, std::move(done)); };
+    build_add_asset_flows();
 
 
     // file browsers
@@ -77,18 +83,28 @@ void EditorUI::init() {
     meshBrowser = new FileBrowser();
     meshBrowser->set_filter({".obj"});
     meshBrowser->onFileSelected = [this](const std::string& path) {
-        int index = add_model_file(path);
+        AssetCreated done = std::move(pendingMeshAdd);
+        pendingMeshAdd = nullptr;
+        int index = add_model_file(path);   // copies into assets/meshes (unique name) and loads it
         if (index < 0) return;
         selectedMesh = index;
-        // apply to selected mesh if any
+        controller.rescan_assets();
+        if (done && index < static_cast<int>(meshNames.size())) done(meshNames[static_cast<size_t>(index)]);
     };
 
     textureBrowser = new FileBrowser();
     textureBrowser->set_filter({".png", ".jpg", ".jpeg"});
     textureBrowser->onFileSelected = [this](const std::string& path) {
-        int texIndex = add_texture_file(path);
+        AssetCreated done = std::move(pendingTextureAdd);
+        pendingTextureAdd = nullptr;
+        int texIndex = add_texture_file(path);   // copies into assets/textures (unique name) and loads it
         if (texIndex < 0) return;
         selectedTexture = texIndex;
+        controller.rescan_assets();
+        if (!done || texIndex >= static_cast<int>(textureNames.size())) return;
+        const std::string stem = textureNames[static_cast<size_t>(texIndex)];
+        for (const AssetEntry* e : model.get_assets().all_of_type(AssetType::Texture))
+            if (std::filesystem::path(e->relativePath).stem().string() == stem) { done(e->relativePath); return; }
     };
 
     // save dialog
@@ -138,6 +154,7 @@ void EditorUI::build_menus() {
     const std::vector<MenuDropdown::Item> editorActions = {
         {"Delete",          [this] { delete_selected(); }},
         {"Clear Selection", [this] { clear_selection(); }},
+        {"Material Panel",  [this] { toggle_material_panel(); }},
     };
 
     struct MenuSpec { const char* label; const std::vector<MenuDropdown::Item>* items; MenuDropdown** slot; };
@@ -153,6 +170,65 @@ void EditorUI::build_menus() {
         topbar->add(menu, col++, 0);
         *m.slot = menu;
     }
+}
+
+// "+ Add..." in asset dropdowns: one creation flow per asset type. Each flow ends by calling
+// done(path) with the new asset, which the dropdown's owner then selects.
+void EditorUI::build_add_asset_flows() {
+    addAssetFlows = {
+        {AssetType::Material, [this](AssetCreated done) {
+            const std::string path = controller.create_material();   // same flow as New Material
+            if (path.empty()) return;
+            done(MaterialLibrary::instance().to_relative(path));
+            if (auto material = controller.get_material(path)) materialEditor.open(material);   // ready to edit
+        }},
+        {AssetType::Texture, [this](AssetCreated done) {
+            pendingTextureAdd = std::move(done);
+            textureBrowser->open_browser();
+        }},
+        {AssetType::Mesh, [this](AssetCreated done) {
+            pendingMeshAdd = std::move(done);
+            meshBrowser->open_browser();
+        }},
+    };
+}
+
+void EditorUI::start_add_asset(AssetType type, AssetCreated done) {
+    for (const AddAssetFlow& flow : addAssetFlows)
+        if (flow.type == type) { flow.start(std::move(done)); return; }
+}
+
+// After "+ Add...": rebuild so the new asset is a choice, then select it in that row.
+void EditorUI::select_property_choice(const std::string& propName, const std::string& value) {
+    SceneNode* node = model.get_selected();
+    rebuild_properties(node);
+    for (PropertyRow& row : rows) {
+        if (row.prop.name != propName) continue;
+        const int idx = row.prop.choice_for(value);
+        if (idx < 0) break;
+        row.i = idx;
+        row.push();
+        break;
+    }
+    rebuild_properties(node);
+}
+
+std::shared_ptr<Material> EditorUI::material_of(SceneNode* node) const {
+    auto* mesh = node ? node->get_component<MeshComponent>() : nullptr;
+    return mesh ? mesh->material : nullptr;
+}
+
+void EditorUI::open_material_panel(SceneNode* node) {
+    if (auto material = material_of(node)) materialEditor.open(material);
+}
+
+void EditorUI::toggle_material_panel() {
+    if (materialEditor.is_open()) { materialEditor.close(); return; }
+    if (material_of(model.get_selected())) { open_material_panel(model.get_selected()); return; }
+    // nothing selected: open the first material so the panel never opens empty
+    const std::vector<std::string> files = MaterialLibrary::instance().list_material_files();
+    if (!files.empty())
+        if (auto material = MaterialLibrary::instance().get(files.front())) materialEditor.open(material);
 }
 
 void EditorUI::update() {
@@ -174,6 +250,15 @@ void EditorUI::update() {
         lastSelected = current;
         rebuild_properties(current);
     }
+
+    // the material panel stays open and follows the selected mesh's material
+    const Material* selectedMaterial = material_of(current).get();
+    if (selectedMaterial != lastSelectedMaterial) {
+        lastSelectedMaterial = selectedMaterial;
+        if (materialEditor.is_open() && selectedMaterial) open_material_panel(current);
+    }
+    if (propertiesPanel)
+        materialEditor.set_position(propertiesPanel->x + propertiesPanel->w + 8.0f, propertiesPanel->y);
 
     for (auto& row : rows)
         row.pull();
@@ -364,6 +449,7 @@ void EditorUI::rebuild_properties(SceneNode* node) {
     int gridRow = 0;
     int nextCol = 1;
     content->gapY = 6.0f;
+    bool materialRowHasEdit = false;
     for (auto& p : props) {
         if (!p.is_visible()) continue;
         rows.emplace_back();
@@ -443,6 +529,20 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                 };
                 content->add(dd, baseCol, gridRow, 2);
                 row.dropdown = dd;
+                if (row.prop.addAsset != AssetType::Unknown) {
+                    const std::string propName = row.prop.name;
+                    const AssetType type = row.prop.addAsset;
+                    dd->onAdd = [this, propName, type] {
+                        start_add_asset(type, [this, propName](const std::string& value) { select_property_choice(propName, value); });
+                    };
+                }
+                if (row.prop.addAsset == AssetType::Material) {
+                    // short reference here; the Material panel does the editing
+                    auto* edit = new Button(70.0f, 28.0f, "Edit");
+                    edit->on_press = [this] { open_material_panel(model.get_selected()); };
+                    content->add(edit, baseCol + 2, gridRow);
+                    materialRowHasEdit = true;
+                }
                 break;
             }
             case PropertyType::Bool: {
@@ -472,17 +572,10 @@ void EditorUI::rebuild_properties(SceneNode* node) {
         switch (row.prop.type) {
             case PropertyType::Vec3:  nextCol = baseCol + 3; break;
             case PropertyType::Color: nextCol = baseCol + 4; break;
-            case PropertyType::Enum:  nextCol = baseCol + 2; break;
+            case PropertyType::Enum:  nextCol = baseCol + (materialRowHasEdit ? 3 : 2); materialRowHasEdit = false; break;
             default:                  nextCol = baseCol + 1; break;
         }
         gridRow++;
     }
 
-    if (auto* mesh = node->get_component<MeshComponent>(); mesh && mesh->material) {
-        auto* edit = new Button(160.0f, 28.0f, "Edit Material");
-        edit->on_press = [this, node] {
-            if (auto* m = node->get_component<MeshComponent>(); m && m->material) materialEditor.open(m->material);
-        };
-        content->add(edit, 1, gridRow, 2);
-    }
 }

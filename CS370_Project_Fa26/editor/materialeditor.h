@@ -18,7 +18,13 @@ class MaterialEditor {
 public:
     MaterialEditor(SceneModel& model, EditorController& controller);
 
-    void init(Panel* parent, int gridRow);   // docks a Section into the parent panel
+    // Starts an asset creation flow ("+ Add..."); calls back with the new asset's path.
+    using AssetCreated = std::function<void(const std::string& path)>;
+    std::function<void(AssetType, AssetCreated)> startAdd;
+
+    void init();                              // its own top-level panel, hidden until opened
+    void set_position(float x, float y);
+    bool is_visible() const { return section && !section->hidden; }
     void open(const std::shared_ptr<Material>& material);
     void close();
     bool is_open() const { return static_cast<bool>(material); }
@@ -51,6 +57,7 @@ private:
     unsigned lastRevision = 0;
 
     void rebuild();
+    void select_choice(const std::string& propName, const std::string& value);   // after "+ Add..."
     std::string layout_key() const;
     std::vector<std::string> texture_choices() const;   // "(none)" first, then texture paths
 };

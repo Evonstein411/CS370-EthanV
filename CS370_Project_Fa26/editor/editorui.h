@@ -92,8 +92,25 @@ public:
 
     void toggle_camera_mode();
 
+    void toggle_material_panel();
+    void open_material_panel(SceneNode* node);   // the node's mesh material, if any
+
 private:
+    using AssetCreated = MaterialEditor::AssetCreated;
+    struct AddAssetFlow {
+        AssetType type;
+        std::function<void(AssetCreated)> start;
+    };
+    std::vector<AddAssetFlow> addAssetFlows;     // "+ Add..." per asset type
+    AssetCreated pendingMeshAdd;                 // waiting on the mesh file browser
+    AssetCreated pendingTextureAdd;              // waiting on the texture file browser
+    const Material* lastSelectedMaterial = nullptr;
+
     void build_menus();
+    void build_add_asset_flows();
+    void start_add_asset(AssetType type, AssetCreated done);
+    void select_property_choice(const std::string& propName, const std::string& value);
+    std::shared_ptr<Material> material_of(SceneNode* node) const;
 
 private:
     SceneModel& model;

@@ -155,10 +155,29 @@ void MaterialEditor::Row::push() {
 MaterialEditor::MaterialEditor(SceneModel& model, EditorController& controller)
     : model(model), controller(controller) {}
 
-void MaterialEditor::init(Panel* parent, int gridRow) {
-    section = new Section(900.0f, 0.0f, "Material");
+void MaterialEditor::init() {
+    section = new Section(340.0f, 75.0f, 900.0f, 0.0f, "Material");
     section->hidden = true;
-    parent->add(section, 0, gridRow);
+}
+
+void MaterialEditor::set_position(float x, float y) {
+    if (!section) return;
+    section->x = x;
+    section->y = y;
+}
+
+void MaterialEditor::select_choice(const std::string& propName, const std::string& value) {
+    if (!material) return;
+    rebuild();   // the new asset is in the choices now
+    for (Row& row : rows) {
+        if (row.prop.name != propName) continue;
+        const int idx = row.prop.choice_for(value);
+        if (idx < 0) return;
+        row.i = idx;
+        row.push();
+        if (row.dropdown) row.dropdown->set_selected(idx);
+        return;
+    }
 }
 
 void MaterialEditor::open(const std::shared_ptr<Material>& newMaterial) {
@@ -272,6 +291,13 @@ void MaterialEditor::rebuild() {
                 const float width = inlineRow ? 110.0f : (layerRow ? 220.0f : 270.0f);
                 auto* dd = new Dropdown(width, 28.0f, "", row.prop.enumNames, &row.i);
                 dd->onChange = [r](int idx) { r->i = idx; r->push(); };
+                if (row.prop.addAsset != AssetType::Unknown && startAdd) {
+                    const std::string propName = row.prop.name;
+                    const AssetType type = row.prop.addAsset;
+                    dd->onAdd = [this, propName, type] {
+                        startAdd(type, [this, propName](const std::string& value) { select_choice(propName, value); });
+                    };
+                }
                 const int span = inlineRow ? 1 : (layerRow ? 1 : 4);
                 content->add(dd, column, gridRow, span);
                 column += span;
