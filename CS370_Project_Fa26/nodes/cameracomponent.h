@@ -6,8 +6,8 @@
 #include "component.h"
 #include "../common/vmath.h"
 
-class Scene;
-class SceneNode;
+struct Scene;
+struct SceneNode;
 
 enum class CameraProjection { Perspective, Ortho };
 const std::vector<std::string>& camera_projection_names();

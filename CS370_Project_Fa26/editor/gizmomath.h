@@ -10,7 +10,7 @@
 #include "../common/vmath.h"
 #include "../rendering/gizmo.h"
 
-class SceneNode;
+struct SceneNode;
 
 inline constexpr float TRANSLATE_SNAP = 0.5f;          // world units
 inline constexpr float ROTATE_SNAP_DEGREES = 15.0f;

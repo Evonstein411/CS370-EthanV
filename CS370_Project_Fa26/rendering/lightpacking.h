@@ -6,8 +6,8 @@
 #include "lightlimits.h"
 #include "../common/vmath.h"
 
-class Scene;
-class SceneNode;
+struct Scene;
+struct SceneNode;
 struct LightComponent;
 
 // One entry of the shaders' LightBuffer uniform block (std140, 112 bytes).
