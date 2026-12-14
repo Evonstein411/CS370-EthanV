@@ -297,7 +297,7 @@ bool HUD::key(int key, int action) {
     begin_event();
     bool consumed = false;
     // only widgets that take typing (text fields) swallow keys; a clicked button must not
-    // eat editor hotkeys such as W/E/R, Delete or the camera keys
+    // eat editor hotkeys such as E/R/T, Delete or the camera keys
     if (focused && focused->is_focused()) {
         focused->on_key(key, action);
         consumed = true;

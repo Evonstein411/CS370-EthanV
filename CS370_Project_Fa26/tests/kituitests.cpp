@@ -149,7 +149,7 @@ int main() {
     check(!menu->is_open(), "clicking the menu button again closes it");
 
     // ---- tool strip ------------------------------------------------------------------------
-    int gizmo = 0;        // stands in for the model's gizmo mode, which W/E/R change
+    int gizmo = 0;        // stands in for the model's gizmo mode, which E/R/T change
     bool local = false;   // and the X toggle
     auto* strip = new ToolStrip();
     strip->x = 900.0f; strip->y = 80.0f;

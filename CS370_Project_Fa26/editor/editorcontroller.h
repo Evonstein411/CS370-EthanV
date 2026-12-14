@@ -33,7 +33,7 @@ public:
     SceneNode* add_light(LightKind kind);                       // new light node above the origin, selected
     SceneNode* add_camera();                                    // render-to-texture camera node, selected
     SceneNode* add_mirror();                                    // quad + mirror camera + material sampling it
-    void set_gizmo_mode(GizmoMode mode);                        // W / E / R
+    void set_gizmo_mode(GizmoMode mode);                        // E / R / T
     void cycle_gizmo_mode();                                    // top-bar button
     void toggle_gizmo_space();                                  // X: world <-> local
     void set_main_camera(SceneNode* node);                      // only one main camera per scene

@@ -110,13 +110,14 @@ void EditorController::handle_cursor(double x, double y) {
 // ---------------------------------------------------------------------------
 
 bool EditorController::handle_gizmo_keys(int key, int action) {
-    // while right-mouse looking, W/E/R/X stay camera keys
-    if (rightMouseDown) return false;
-    if (key != GLFW_KEY_W && key != GLFW_KEY_E && key != GLFW_KEY_R && key != GLFW_KEY_X) return false;
-    if (action != GLFW_PRESS) return true;   // swallow repeats so W never also moves the camera
-    if (key == GLFW_KEY_W) set_gizmo_mode(GizmoMode::Translate);
-    if (key == GLFW_KEY_E) set_gizmo_mode(GizmoMode::Rotate);
-    if (key == GLFW_KEY_R) set_gizmo_mode(GizmoMode::Scale);
+    // Gizmo keys: E = Move, R = Rotate, T = Scale, X = local/world. W stays a camera key
+    // (forward in perspective, tilt in ortho) at all times; none of these have camera bindings.
+    if (rightMouseDown) return false;   // right-mouse looking: leave every key to the camera
+    if (key != GLFW_KEY_E && key != GLFW_KEY_R && key != GLFW_KEY_T && key != GLFW_KEY_X) return false;
+    if (action != GLFW_PRESS) return true;   // swallow repeats
+    if (key == GLFW_KEY_E) set_gizmo_mode(GizmoMode::Translate);
+    if (key == GLFW_KEY_R) set_gizmo_mode(GizmoMode::Rotate);
+    if (key == GLFW_KEY_T) set_gizmo_mode(GizmoMode::Scale);
     if (key == GLFW_KEY_X) toggle_gizmo_space();
     return true;
 }

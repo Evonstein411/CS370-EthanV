@@ -27,7 +27,7 @@ void EditorUI::init() {
     build_menus();
 
     // tool strip: camera mode, gizmo mode, gizmo space, left of the scene graph.
-    // Highlights come from the model, so W/E/R/X and the camera toggle show up here too.
+    // Highlights come from the model, so E/R/T/X and the camera toggle show up here too.
     toolStrip = new ToolStrip();
     toolStrip->set_priority(5);   // stays above the Material panel when that grows wide
     toolStrip->add_tool("Ortho", [this] { if (model.get_active_camera_mode() != CameraMode::ORTHO) toggle_camera_mode(); },
@@ -284,7 +284,7 @@ void EditorUI::update() {
         const bool besideGraph = sceneGraphDock && sceneGraphDock->is_open();
         toolStrip->x = (besideGraph ? sceneGraphDock->x : screenW) - toolStrip->w - 6.0f;
         toolStrip->y = besideGraph ? sceneGraphDock->y : PANEL_TOP;
-        toolStrip->refresh();   // W/E/R/X change the model; the strip follows
+        toolStrip->refresh();   // E/R/T/X change the model; the strip follows
     }
 }
 

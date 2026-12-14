@@ -138,7 +138,7 @@ private:
     MenuDropdown* sceneMenu = nullptr;    // Scene: new, load, save, save as
     MenuDropdown* editorMenu = nullptr;   // Editor: delete, clear selection
     MenuDropdown* viewMenu = nullptr;     // View: show/hide every major panel
-    ToolStrip* toolStrip = nullptr;       // Ortho/Persp, Move/Rot/Scl (W/E/R), World/Local (X)
+    ToolStrip* toolStrip = nullptr;       // Ortho/Persp, Move/Rotate/Scale (E/R/T), World/Local (X)
 
 
     DockPanel* sceneGraphDock = nullptr;
