@@ -277,9 +277,9 @@ void MaterialEditor::rebuild() {
             }
             case PropertyType::Color: {
                 // swatch + picker popup; ambient/diffuse/specular stay narrow on one line
-                auto* swatch = new ColorSwatch(56.0f, 30.0f, &row.v4);
+                auto* swatch = new ColorSwatch(64.0f, HUD_CONTROL_H, &row.v4);
                 swatch->on_change = [r](const vmath::vec4&) { r->push(); };
-                content->add(swatch, column++, gridRow);
+                content->add(swatch, column++, gridRow, 1, 1, Alignment::START, Alignment::CENTER);
                 break;
             }
             case PropertyType::Enum: {
@@ -300,9 +300,9 @@ void MaterialEditor::rebuild() {
                 break;
             }
             case PropertyType::Bool: {
-                auto* b = new Checkbox(28.0f, &row.b);
+                auto* b = new Checkbox(HUD_CONTROL_H, &row.b);
                 b->on_change = [r](bool) { r->push(); };
-                content->add(b, column++, gridRow);
+                content->add(b, column++, gridRow, 1, 1, Alignment::START, Alignment::CENTER);
                 row.toggle = b;
                 break;
             }

@@ -15,11 +15,12 @@ struct Checkbox : Widget {
     std::function<void(bool)> on_change;
     std::string label;
     bool enabled = true;
-    float boxSize = 24.0f;
+    float boxSize = HUD_FONT;   // the drawn box matches the text height
     float textSize = HUD_FONT;
     bool localState = false;     // used when neither value nor getter is set
 
-    explicit Checkbox(float size = 28.0f, bool* value = nullptr, std::string label = "");
+    // size = the row height the box is centered in (default: one control row)
+    explicit Checkbox(float size = HUD_CONTROL_H, bool* value = nullptr, std::string label = "");
 
     bool is_checked() const;
     void set_checked(bool checked);   // no callback

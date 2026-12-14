@@ -34,7 +34,8 @@ void draw_check_box(const RenderContext& ctx, float x, float y, float size, bool
 
 Checkbox::Checkbox(float size, bool* value, std::string label)
     : Widget(size, size), value(value), label(std::move(label)) {
-    boxSize = std::max(12.0f, size - 4.0f);
+    boxSize = std::max(12.0f, std::min(HUD_FONT, size - 6.0f));
+    w = boxSize + 8.0f;          // a little slack around the box, not a whole square cell
     prefW = w;
     prefH = h;
 }
@@ -58,17 +59,17 @@ void Checkbox::toggle() {
 
 void Checkbox::draw_self(const RenderContext& ctx) {
     if (!label.empty()) {
-        w = h + HUD_PAD_X + ctx.text_width(label, textSize);
+        w = boxSize + 8.0f + HUD_PAD_X + ctx.text_width(label, textSize);
         prefW = w;
     }
-    const float bx = abs_x() + 2.0f;
+    const float bx = abs_x() + 4.0f;
     const float by = abs_y() + (h - boxSize) * 0.5f;
     if (hovered && enabled)
-        ctx.draw_solid_quad(HUD_HIGHLIGHTED, vmath::translate(abs_x(), abs_y(), 0.0f) * vmath::scale(h, h, 1.0f));
+        ctx.draw_solid_quad(HUD_HIGHLIGHTED, vmath::translate(abs_x(), by - 2.0f, 0.0f) * vmath::scale(boxSize + 8.0f, boxSize + 4.0f, 1.0f));
     draw_check_box(ctx, bx, by, boxSize, is_checked(), enabled);
     if (!label.empty()) {
         const float textY = abs_y() + (h + ctx.cap_height(textSize)) * 0.5f - textSize;
-        ctx.draw_string(label, abs_x() + h + HUD_PAD_X, textY, textSize, enabled ? TEXT_COLOR : DISABLED_TEXT_COLOR);
+        ctx.draw_string(label, abs_x() + boxSize + 8.0f + HUD_PAD_X, textY, textSize, enabled ? TEXT_COLOR : DISABLED_TEXT_COLOR);
     }
 }
 

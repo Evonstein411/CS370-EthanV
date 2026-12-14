@@ -368,7 +368,7 @@ void EditorUI::rebuild_scene_graph() {
         enable->getter = [n] { return n->enabled; };
         enable->on_change = [this, n](bool on) { controller.set_node_enabled(n, on); };
         enable->on_drop_callback = dropOnto;
-        sceneGraphPanel->add(enable, 2, row);
+        sceneGraphPanel->add(enable, 2, row, 1, 1, Alignment::START, Alignment::CENTER);
 
         // name: click selects, drag onto another row to reparent
         auto* nameButton = new Button(160.0f, ROW_H, n->name.empty() ? "(unnamed)" : n->name);
@@ -524,9 +524,9 @@ void EditorUI::rebuild_properties(SceneNode* node) {
             }
             case PropertyType::Color: {
                 // swatch + picker popup, writing the same vec4 property
-                auto* swatch = new ColorSwatch(56.0f, 30.0f, &rows[rowIndex].v4);
+                auto* swatch = new ColorSwatch(64.0f, HUD_CONTROL_H, &rows[rowIndex].v4);
                 swatch->on_change = [this, rowIndex](const vmath::vec4&) { rows[rowIndex].push(); };
-                content->add(swatch, baseCol, gridRow);
+                content->add(swatch, baseCol, gridRow, 1, 1, Alignment::START, Alignment::CENTER);
                 break;
             }
             case PropertyType::Enum: {
@@ -557,12 +557,12 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                 break;
             }
             case PropertyType::Bool: {
-                auto* b = new Checkbox(28.0f, &rows[rowIndex].b);
+                auto* b = new Checkbox(HUD_CONTROL_H, &rows[rowIndex].b);
                 b->on_change = [this, rowIndex](bool) {
                     rows[rowIndex].push();
                     rebuild_properties(model.get_selected());
                 };
-                content->add(b, baseCol, gridRow);
+                content->add(b, baseCol, gridRow, 1, 1, Alignment::START, Alignment::CENTER);
                 break;
             }
             case PropertyType::String: {

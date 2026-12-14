@@ -26,6 +26,9 @@ const auto TEXT_COLOR = vmath::vec4(0.95f, 0.90f, 0.82f, 1.00f);
 constexpr float HUD_FONT = 32.0f;
 constexpr float HUD_PAD_X = 8.0f;
 constexpr float HUD_PAD_Y = 8.0f;
+// Height of a one-line control (label, text field, dropdown, button): font + padding. Boxes and
+// swatches in property rows use it too, so every row lines up with the label on its left.
+constexpr float HUD_CONTROL_H = HUD_FONT + HUD_PAD_Y * 2.0f + 4.0f;
 
 
 #endif //CS370_FA26_THEME_H
