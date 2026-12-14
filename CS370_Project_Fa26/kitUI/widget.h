@@ -30,6 +30,7 @@ struct Widget {
     int priority = 0;
     bool overlay = false;        // drawn on top of the whole HUD in the overlay pass, still a child for layout/hits
     bool raiseOnClick = false;   // top-level widgets with this come to the front when clicked
+    bool modal = false;          // open overlay that blocks clicks elsewhere and editor hotkeys (dialogs)
     std::function<void()> on_outside_click;   // open overlays: called on a press outside it and its parent
     std::function<void()> on_dismiss;         // open overlays: close me (Escape asks the topmost one)
     // Right-click (HUD bubbles it up the parents until one takes it). The default runs

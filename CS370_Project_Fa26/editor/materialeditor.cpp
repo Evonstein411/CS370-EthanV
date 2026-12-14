@@ -310,6 +310,10 @@ void MaterialEditor::rebuild() {
                 auto* tf = new TextField<std::string>(220.0f, 28.0f, "", 64, false);
                 tf->set_text(row.str);
                 tf->onCommit = [r](const std::string& s) { r->str = s; r->push(); };
+                if (row.prop.name == "Name" && renameAsset && !material->relativePath.empty()) {
+                    // the name is the file name: renaming here renames materials/<name>.dfmat
+                    tf->onCommit = [this](const std::string& s) { renameAsset(material->relativePath, s); };
+                }
                 content->add(tf, column++, gridRow);
                 row.tfString = tf;
                 break;

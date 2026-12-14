@@ -14,6 +14,7 @@ Dialog::Dialog() : DockPanel(0.0f, 0.0f, MIN_DIALOG_W, 200.0f, "Dialog") {
     resizeEdges = EDGE_NONE;
     minW = MIN_DIALOG_W;
     overlay = true;          // above every panel, hit-tested first
+    modal = true;            // clicks elsewhere and editor hotkeys wait until it is answered
     set_priority(90);        // below popups (100) and the color picker (110)
     on_dismiss = [this] { cancel(); };
     on_close = [this] {
@@ -31,6 +32,7 @@ Dialog::Dialog() : DockPanel(0.0f, 0.0f, MIN_DIALOG_W, 200.0f, "Dialog") {
 
 void Dialog::build(const std::string& newTitle, const std::string& message, bool withInput,
                    const std::string& okLabel, bool withCancel) {
+    ++generation;
     title = newTitle;
     clear_content();
     messageLines.clear();
@@ -119,7 +121,10 @@ void Dialog::finish() {
 void Dialog::submit() {
     if (hidden) return;
     if (pendingSubmit) {
-        const std::string error = pendingSubmit(get_text());
+        const unsigned gen = generation;
+        Submit callback = pendingSubmit;   // copy: the callback may replace it
+        const std::string error = callback(get_text());
+        if (generation != gen) return;     // it opened a follow-up dialog (e.g. confirm overwrite)
         if (!error.empty()) {
             if (errorLabel) errorLabel->set_text(error);
             if (input) HUD::instance().focus(input);

@@ -86,9 +86,17 @@ public:
     void toggle_expanded(SceneNode* node);
     bool handle_scene_graph_drop(Widget* source, SceneNode* newParent);   // nullptr = top level
 
-    void show_save_dialog();
-    void confirm_save();
-    void hide_save_dialog();
+    void save_scene();               // to its file; a scene without one asks for a name first
+    void show_save_as_dialog();      // name the scene; saves to assets/scenes/<name>.df
+
+    // Renaming / deleting (drawer context menu, F2, Material Editor name field)
+    void rename_selected();          // F2: the drawer item or the scene node, whichever was used last
+    void request_rename_asset(const std::string& relativePath);
+    void request_rename_node(SceneNode* node);
+    void request_delete_asset(const std::string& relativePath);
+    void rename_asset_to(const std::string& relativePath, const std::string& newName);   // Material Editor
+    Dialog* get_dialog() const { return dialog; }
+    ContentDrawer& get_drawer() { return drawer; }
 
     void toggle_camera_mode();
 
@@ -131,7 +139,11 @@ private:
     MaterialEditor materialEditor;
 
 
-    Panel* saveDialog = nullptr;
+    Dialog* dialog = nullptr;             // shared: Save As, rename, delete confirmation, messages
+    // F2 renames what the user worked with last: a drawer item or the selected scene node
+    enum class RenameFocus { Scene, Drawer };
+    RenameFocus renameFocus = RenameFocus::Scene;
+    void after_asset_change();            // refresh views that show asset names
 
     // top bar
     MenuDropdown* addMenu = nullptr;      // Add: object, lights, camera, mirror
@@ -161,8 +173,6 @@ private:
     FileBrowser* meshBrowser = nullptr;
     FileBrowser* textureBrowser = nullptr;
 
-    Button* confirmSaveButton = nullptr;
-    Button* cancelSaveButton = nullptr;
 
     SceneNode* lastSelected = nullptr;
 

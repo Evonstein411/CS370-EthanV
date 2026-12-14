@@ -37,6 +37,30 @@ public:
     // The asset a dragged widget stands for (nullptr if it is not one of our tiles).
     const AssetEntry* asset_for_widget(const Widget* w) const;
 
+    const std::string& get_selected_path() const { return selectedPath; }
+    const std::string& get_current_folder() const { return currentFolder; }
+    void select(const std::string& relativePath);   // also navigates to its folder
+
+    // View hooks, set by EditorUI (dialogs, panels and import flows live there)
+    std::function<void(const std::string& relativePath)> onSelect;          // a tile was selected
+    std::function<void(const std::string& relativePath)> onRenameRequest;   // context menu Rename
+    std::function<void(const std::string& relativePath)> onDeleteRequest;   // context menu Delete
+    std::function<void(AssetType type, const std::string& relativePath)> onCreated;   // after a "+" New
+    std::function<void(AssetType type)> onImport;                           // "+" for AssetCreate::Import
+
+    // Right-click commands on a tile: one row each, so Copy/Paste are one more entry later.
+    struct Command {
+        const char* label;
+        std::function<void(ContentDrawer&, const AssetEntry&)> run;
+        std::function<bool(const AssetEntry&)> applies;   // greyed out otherwise
+    };
+    static const std::vector<Command>& commands();
+    ContextMenu* get_context_menu() const { return contextMenu; }
+    void open_context_menu(const std::string& relativePath, float x, float y);
+    void run_create();                   // the "+" tile of the current folder
+    Tile* get_create_tile() const { return createTile; }
+    Tile* tile_for(const std::string& relativePath) const;
+
 private:
     SceneModel& model;
     EditorController& controller;
@@ -45,6 +69,9 @@ private:
     Panel* header = nullptr;
     Panel* body = nullptr;
     Button* actionButton = nullptr;
+    ContextMenu* contextMenu = nullptr;
+    Tile* createTile = nullptr;          // "+" tile of the folder's asset type, if any
+    unsigned lastAssetRevision = 0;
 
     struct TileRef {
         Tile* tile = nullptr;
@@ -68,7 +95,6 @@ private:
     void rebuild();
     void rebuild_header();
     void rebuild_body();
-    void select(const std::string& relativePath);
     void activate(const std::string& relativePath);
     void run_primary_action();
     int columns_for_width(float width) const;

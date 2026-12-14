@@ -11,6 +11,7 @@
 #include "../nodes/lightcomponent.h"
 #include <memory>
 #include "../content/materiallibrary.h"
+#include "../content/assetops.h"
 
 class EditorController {
 public:
@@ -39,7 +40,8 @@ public:
     void set_main_camera(SceneNode* node);                      // only one main camera per scene
     void apply_property(const std::function<void(const void*)>& setter, const void* value);
     bool save_current_scene();                                  // back to its file, or scenes/<name>.df
-    std::string save_scene_as();                                // copy under scenes/ with an automatic name
+    bool save_scene_to(const std::string& path);                // Save As: writes, then the scene uses that file and name
+    std::string rename_node(SceneNode* node, const std::string& newName);   // "" = done, else why not
     void delete_node(SceneNode* node);
     bool reparent_node(SceneNode* node, SceneNode* newParent);   // nullptr = top level
     void set_node_enabled(SceneNode* node, bool enabled);
@@ -58,6 +60,13 @@ public:
     std::shared_ptr<Material> get_material(const std::string& path);
     bool edit_material(Material& material, const std::function<void(MaterialAsset&)>& change);   // live + autosave
     void rescan_assets();
+    bool can_create_asset(AssetType type) const;      // has a "New" create handler
+    std::string create_asset(AssetType type);         // runs it; returns the new file's path
+    // Rename / delete an asset file and fix up what is loaded (see the .cpp for the rules).
+    AssetOpResult rename_asset(const std::string& relativePath, const std::string& newName);
+    AssetOpResult delete_asset(const std::string& relativePath);
+    std::string describe_asset_usage(const std::string& relativePath);   // for the delete confirmation
+    int count_nodes_using(const std::string& relativePath);              // meshes / materials in the open scene
 
 private:
     SceneModel& model;

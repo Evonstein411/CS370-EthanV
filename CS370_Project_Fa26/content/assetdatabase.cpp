@@ -20,7 +20,12 @@ bool AssetDatabase::is_hidden(const std::string& relativePath) const {
     return false;
 }
 
+std::string AssetDatabase::to_relative(const std::string& path) const {
+    return fs::path(path).lexically_normal().lexically_relative(fs::path(root).lexically_normal()).generic_string();
+}
+
 void AssetDatabase::scan() {
+    ++revision;
     entries.clear();
     std::error_code ec;
     if (!fs::is_directory(root, ec)) return;

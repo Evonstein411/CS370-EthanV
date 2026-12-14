@@ -21,6 +21,9 @@ public:
     // Starts an asset creation flow ("+ Add..."); calls back with the new asset's path.
     using AssetCreated = std::function<void(const std::string& path)>;
     std::function<void(AssetType, AssetCreated)> startAdd;
+    // The Name field renames the .dfmat (EditorUI runs the rename and reports problems).
+    std::function<void(const std::string& relativePath, const std::string& newName)> renameAsset;
+    void refresh_layout() { layoutKey.clear(); }   // rebuild on the next update (e.g. after a rename)
 
     void init();                              // its own top-level panel, hidden until opened
     void set_position(float x, float y);

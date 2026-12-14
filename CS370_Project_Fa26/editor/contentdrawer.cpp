@@ -23,7 +23,59 @@ void ContentDrawer::init() {
     body->padY = 4.0f;
     body->gapX = TILE_GAP;
     body->gapY = TILE_GAP;
+    contextMenu = new ContextMenu();
     rebuild();
+}
+
+// Context menu rows for a tile. Adding Copy/Paste later is one more row here.
+const std::vector<ContentDrawer::Command>& ContentDrawer::commands() {
+    static const std::vector<Command> COMMANDS = {
+        {"Open",   [](ContentDrawer& d, const AssetEntry& a) { d.activate(a.relativePath); },
+                   [](const AssetEntry& a) { return a.type == AssetType::Folder || *asset_type_info(a.type).actionLabel; }},
+        {"Rename", [](ContentDrawer& d, const AssetEntry& a) { if (d.onRenameRequest) d.onRenameRequest(a.relativePath); },
+                   [](const AssetEntry& a) { return a.type != AssetType::Folder; }},
+        {"Delete", [](ContentDrawer& d, const AssetEntry& a) { if (d.onDeleteRequest) d.onDeleteRequest(a.relativePath); },
+                   [](const AssetEntry& a) { return a.type != AssetType::Folder; }},
+    };
+    return COMMANDS;
+}
+
+void ContentDrawer::open_context_menu(const std::string& relativePath, float x, float y) {
+    const AssetEntry* e = model.get_assets().find(relativePath);
+    if (!e || !contextMenu) return;
+    select(relativePath);
+    std::vector<ContextMenu::Item> items;
+    for (const Command& c : commands()) {
+        const std::string rel = relativePath;
+        const bool applies = !c.applies || c.applies(*e);
+        auto run = c.run;
+        items.push_back({c.label, [this, rel, run] {
+            if (const AssetEntry* a = model.get_assets().find(rel)) run(*this, *a);
+        }, [applies] { return applies; }});
+    }
+    contextMenu->open_at(x, y, std::move(items));
+}
+
+Tile* ContentDrawer::tile_for(const std::string& relativePath) const {
+    for (const auto& t : tiles)
+        if (t.relativePath == relativePath) return t.tile;
+    return nullptr;
+}
+
+// The "+" tile: the folder's asset type says what it does (AssetTypeInfo::create).
+void ContentDrawer::run_create() {
+    const AssetTypeInfo* info = asset_type_for_folder(currentFolder);
+    if (!info) return;
+    if (info->create == AssetCreate::New && controller.can_create_asset(info->type)) {
+        const std::string path = controller.create_asset(info->type);
+        if (path.empty()) return;
+        const std::string rel = model.get_assets().to_relative(path);
+        refresh();
+        select(rel);
+        if (onCreated) onCreated(info->type, rel);
+    } else if (info->create == AssetCreate::Import && onImport) {
+        onImport(info->type);
+    }
 }
 
 void ContentDrawer::clear_panel(Panel* panel) {
@@ -54,6 +106,7 @@ void ContentDrawer::update() {
     const float screenH = static_cast<float>(HUD::instance().get_screen_height());
 
     if (columns_for_width(screenW) != lastColumns) dirty = true;
+    if (model.get_assets().get_revision() != lastAssetRevision) dirty = true;   // rescanned (import, rename, delete)
     if (dirty) rebuild();
 
     panel->maxH = screenH * MAX_HEIGHT_FRACTION;
@@ -71,6 +124,8 @@ void ContentDrawer::update() {
 
 void ContentDrawer::rebuild() {
     dirty = false;
+    lastAssetRevision = model.get_assets().get_revision();
+    if (!selectedPath.empty() && !model.get_assets().find(selectedPath)) selectedPath.clear();
     if (!model.get_assets().find(currentFolder) && !currentFolder.empty())
         currentFolder.clear();   // folder vanished after a rescan
     rebuild_header();
@@ -114,22 +169,6 @@ void ContentDrawer::rebuild_header() {
     actionButton->on_press = [this] { run_primary_action(); };
     header->add(actionButton, col++, 0);
 
-    auto* newScene = new Button(48.0f, 40.0f, "New Scene");
-    newScene->on_press = [this] {
-        const std::string path = controller.create_scene();
-        if (!path.empty()) { navigate("scenes"); }
-    };
-    header->add(newScene, col++, 0);
-
-    auto* newMaterial = new Button(48.0f, 40.0f, "New Material");
-    newMaterial->on_press = [this] {
-        const std::string path = controller.create_material();
-        if (path.empty()) return;
-        navigate("materials");
-        select("materials/" + std::filesystem::path(path).filename().string());
-    };
-    header->add(newMaterial, col++, 0);
-
     auto* refreshButton = new Button(48.0f, 40.0f, "Refresh");
     refreshButton->on_press = [this] { refresh(); };
     header->add(refreshButton, col++, 0);
@@ -143,12 +182,21 @@ void ContentDrawer::rebuild_body() {
     lastColumns = columns_for_width(screenW);
 
     const auto entries = model.get_assets().list(currentFolder);
-    if (entries.empty()) {
+    int i = 0;
+    createTile = nullptr;
+    // "+" tile first, when the folder belongs to an asset type that can be created or imported
+    if (const AssetTypeInfo* info = asset_type_for_folder(currentFolder); info && info->create != AssetCreate::None) {
+        const vmath::vec4 c = info->tileColor;
+        createTile = new Tile(TILE_W, TILE_H, info->createLabel, "+", vmath::vec4(c[0] * 0.6f, c[1] * 0.6f, c[2] * 0.6f, 1.0f));
+        createTile->on_select = [this] { run_create(); };   // one click; a quick second click does nothing
+        body->add(createTile, i % lastColumns, i / lastColumns);
+        ++i;
+    }
+    if (entries.empty() && !createTile) {
         body->add(new Label(200.0f, 40.0f, "(empty folder)"), 0, 0);
         return;
     }
 
-    int i = 0;
     for (const AssetEntry* e : entries) {
         const AssetTypeInfo& info = asset_type_info(e->type);
         auto* tile = new Tile(TILE_W, TILE_H, e->name, info.tag, info.tileColor);
@@ -156,6 +204,7 @@ void ContentDrawer::rebuild_body() {
         tile->draggable = (e->type != AssetType::Folder);
         tile->on_select = [this, rel] { select(rel); };
         tile->on_activate = [this, rel] { activate(rel); };
+        tile->on_context_menu = [this, rel](float mx, float my) { open_context_menu(rel, mx, my); };
         body->add(tile, i % lastColumns, i / lastColumns);
         tiles.push_back({tile, rel});
         ++i;
@@ -180,7 +229,13 @@ void ContentDrawer::set_collapsed(bool newCollapsed) {
 }
 
 void ContentDrawer::select(const std::string& relativePath) {
+    const std::string folder = AssetDatabase::parent_folder(relativePath);
+    if (folder != currentFolder && model.get_assets().find(relativePath)) {
+        currentFolder = folder;
+        dirty = true;
+    }
     selectedPath = relativePath;
+    if (onSelect) onSelect(relativePath);
 }
 
 void ContentDrawer::activate(const std::string& relativePath) {

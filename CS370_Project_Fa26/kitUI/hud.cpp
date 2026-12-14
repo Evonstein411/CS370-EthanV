@@ -162,6 +162,13 @@ void HUD::end_event() {
 }
 
 bool HUD::mouse_button(float mx, float my, int button, int action) {
+    if (action == GLFW_PRESS) {
+        if (Widget* m = modal_overlay()) {
+            bool inside = false;
+            for (Widget* p = find_topmost_widget(mx, my); p && !inside; p = p->parent) inside = (p == m);
+            if (!inside) return true;   // modal: clicks elsewhere do nothing
+        }
+    }
     begin_event();
     bool consumed = false;
 
@@ -251,6 +258,7 @@ void HUD::add_shortcut(int key, int mods, std::function<void()> action) {
 bool HUD::run_shortcut(int key, int action, int mods) {
     if (action != GLFW_PRESS) return false;
     if (focused && focused->is_focused()) return false;   // typing into a text field
+    if (modal_overlay()) return false;
     constexpr int MOD_MASK = GLFW_MOD_SHIFT | GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER;
     for (const Shortcut& s : shortcuts)
         if (s.key == key && s.mods == (mods & MOD_MASK)) {
@@ -308,6 +316,13 @@ bool HUD::character(unsigned int codepoint) {
     return false;
 }
 
+Widget* HUD::modal_overlay() const {
+    const std::vector<Widget*> overlays = collect_overlays();
+    for (auto it = overlays.rbegin(); it != overlays.rend(); ++it)
+        if ((*it)->modal) return *it;
+    return nullptr;
+}
+
 bool HUD::dismiss_topmost_overlay() {
     const std::vector<Widget*> overlays = collect_overlays();
     for (auto it = overlays.rbegin(); it != overlays.rend(); ++it) {
@@ -337,6 +352,7 @@ bool HUD::key(int key, int action) {
         focused->on_key(key, action);
         consumed = true;
     }
+    if (!consumed && modal_overlay()) consumed = true;   // no editor hotkeys behind a dialog
     end_event();
     return consumed;
 }

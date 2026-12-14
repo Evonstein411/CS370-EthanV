@@ -376,13 +376,33 @@ bool EditorController::save_current_scene() {
     return ok;
 }
 
-std::string EditorController::save_scene_as() {
+bool EditorController::save_scene_to(const std::string& path) {
     Scene* scene = model.get_active_scene();
-    if (!scene) return {};
-    const std::string path = model.get_assets().unique_path("scenes", scene->name, ".df");
-    if (!scene->save(path)) return {};
+    if (!scene || !scene->save(path)) return false;   // save() also makes path the scene's file
+    scene->name = std::filesystem::path(path).stem().string();
+    scene->mark_changed();   // the scene graph's top row shows the name
     rescan_assets();
-    return path;
+    return true;
+}
+
+// Node names are how material layers find cameras ("camera:<name>"), so they stay unique
+// within the scene and a renamed camera takes its layer references along.
+std::string EditorController::rename_node(SceneNode* node, const std::string& newName) {
+    Scene* scene = model.get_active_scene();
+    if (!node || !scene || !scene->contains(node)) return "Nothing to rename.";
+    std::string name = newName;
+    while (!name.empty() && name.back() == ' ') name.pop_back();
+    while (!name.empty() && name.front() == ' ') name.erase(name.begin());
+    if (name.empty()) return "The name can't be empty.";
+    if (name == node->name) return {};
+    if (SceneNode* other = scene->find_by_name(name); other && other != node)
+        return "Another node is already named "" + name + "".";
+    const std::string oldName = node->name;
+    node->name = name;
+    if (node->get_component<CameraComponent>())
+        MaterialLibrary::instance().replace_texture_reference(camera_texture_path(oldName), camera_texture_path(name), false);
+    scene->mark_changed();
+    return {};
 }
 
 void EditorController::toggle_camera_mode() {
@@ -468,13 +488,15 @@ namespace {
         AssetType type;
         std::function<bool(EditorController&, const AssetEntry&)> activate;
         std::function<bool(EditorController&, const AssetEntry&, SceneNode*)> drop_on_node;
+        std::function<std::string(EditorController&)> create;   // AssetCreate::New: writes a new file, returns its path
     };
 
     const std::vector<AssetHandler>& asset_handlers() {
         static const std::vector<AssetHandler> HANDLERS = {
             { AssetType::Scene,
               [](EditorController& c, const AssetEntry& a) { return c.load_scene(a.path); },
-              nullptr },
+              nullptr,
+              [](EditorController& c) { return c.create_scene(); } },
             { AssetType::Mesh,
               [](EditorController& c, const AssetEntry& a) { return c.create_mesh_node(a, nullptr) != nullptr; },
               [](EditorController& c, const AssetEntry& a, SceneNode* t) { return c.create_mesh_node(a, t) != nullptr; } },
@@ -483,7 +505,8 @@ namespace {
               [](EditorController& c, const AssetEntry& a, SceneNode* t) { return c.assign_texture(t, a); } },
             { AssetType::Material,
               nullptr,
-              [](EditorController& c, const AssetEntry& a, SceneNode* t) { return c.assign_material(t, a); } },
+              [](EditorController& c, const AssetEntry& a, SceneNode* t) { return c.assign_material(t, a); },
+              [](EditorController& c) { return c.create_material(); } },
         };
         return HANDLERS;
     }
@@ -614,4 +637,136 @@ std::string EditorController::create_material() {
 void EditorController::rescan_assets() {
     model.get_assets().scan();
     view.forget_textures();
+}
+
+bool EditorController::can_create_asset(AssetType type) const {
+    const AssetHandler* h = find_handler(type);
+    return h && h->create;
+}
+
+std::string EditorController::create_asset(AssetType type) {
+    const AssetHandler* h = find_handler(type);
+    return h && h->create ? h->create(*this) : std::string();
+}
+
+namespace {
+    std::string full_asset_path(const AssetDatabase& db, const std::string& rel) {
+        return (std::filesystem::path(db.get_root()) / rel).string();
+    }
+    bool same_file(const std::string& a, const std::string& b) {
+        std::error_code ec;
+        return !a.empty() && !b.empty() &&
+               std::filesystem::weakly_canonical(a, ec) == std::filesystem::weakly_canonical(b, ec);
+    }
+}
+
+int EditorController::count_nodes_using(const std::string& relativePath) {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return 0;
+    const AssetType type = asset_type_for_extension(std::filesystem::path(relativePath).extension().string());
+    const std::string stem = std::filesystem::path(relativePath).stem().string();
+    const int meshIndex = type == AssetType::Mesh ? find_mesh(stem) : -1;
+    int users = 0;
+    scene->for_each([&](SceneNode* n) {
+        auto* mesh = n->get_component<MeshComponent>();
+        if (!mesh) return;
+        if (type == AssetType::Material && mesh->material && mesh->material->relativePath == relativePath) ++users;
+        if (type == AssetType::Mesh && meshIndex >= 0 && mesh->mesh == static_cast<GLuint>(meshIndex)) ++users;
+    });
+    return users;
+}
+
+std::string EditorController::describe_asset_usage(const std::string& relativePath) {
+    const AssetEntry* e = model.get_assets().find(relativePath);
+    if (!e) return {};
+    const int users = count_nodes_using(relativePath);
+    const std::string nodes = std::to_string(users) + (users == 1 ? " node" : " nodes");
+    switch (e->type) {
+        case AssetType::Material:
+            return users ? "Used by " + nodes + "; they will use default.dfmat." : "Not used in the open scene.";
+        case AssetType::Mesh:
+            return users ? "Used by " + nodes + " in the open scene." : "Not used in the open scene.";
+        case AssetType::Scene: {
+            Scene* scene = model.get_active_scene();
+            return scene && same_file(scene->filePath, e->path) ? "This is the open scene. It stays open, unsaved." : "";
+        }
+        case AssetType::Texture: {
+            int materials = 0;
+            for (const auto& m : MaterialLibrary::instance().cached_materials()) {
+                bool uses = m->data.normalMap == relativePath;
+                for (const TextureLayer& l : m->data.layers) uses = uses || l.texture == relativePath;
+                materials += uses ? 1 : 0;
+            }
+            return materials ? "Used by " + std::to_string(materials) + " loaded material(s); they will draw it blank." : "";
+        }
+        default:
+            return {};
+    }
+}
+
+// Rename: the file moves, loaded data follows (assetops does files and the material cache):
+//   scene: the open scene's path and name; mesh/texture: the loaded name used by pickers and
+//   scene files; textures are re-resolved by the renderer.
+AssetOpResult EditorController::rename_asset(const std::string& relativePath, const std::string& newName) {
+    AssetDatabase& db = model.get_assets();
+    const std::string oldFull = full_asset_path(db, relativePath);
+    const std::string oldStem = std::filesystem::path(relativePath).stem().string();
+    AssetOpResult r = ::rename_asset(db, relativePath, newName);
+    if (!r.ok || r.newRelativePath == relativePath) return r;
+    const std::string newFull = full_asset_path(db, r.newRelativePath);
+    switch (r.type) {
+        case AssetType::Scene:
+            if (Scene* scene = model.get_active_scene(); scene && same_file(scene->filePath, oldFull)) {
+                scene->filePath = newFull;
+                scene->name = newName;
+                scene->mark_changed();
+            }
+            break;
+        case AssetType::Mesh:
+            if (const int i = find_mesh(oldStem); i >= 0) meshNames[static_cast<size_t>(i)] = newName;
+            break;
+        case AssetType::Texture:
+            if (const int i = find_texture(oldStem); i >= 0) textureNames[static_cast<size_t>(i)] = newName;
+            break;
+        default:
+            break;
+    }
+    view.forget_textures();
+    return r;
+}
+
+// Delete, with sensible handling of assets in use:
+//   material: nodes using it switch to default.dfmat (default.dfmat itself is protected)
+//   mesh:     refused while nodes in the open scene use it (they would lose their geometry)
+//   scene:    if it is the open scene, the scene stays open without a file (Save asks for a name)
+//   texture:  materials keep the path and draw it blank, so restoring the file brings it back
+AssetOpResult EditorController::delete_asset(const std::string& relativePath) {
+    AssetDatabase& db = model.get_assets();
+    const AssetEntry* e = db.find(relativePath);
+    if (e && e->type == AssetType::Mesh) {
+        if (const int users = count_nodes_using(relativePath)) {
+            AssetOpResult refused;
+            refused.oldRelativePath = relativePath;
+            refused.type = AssetType::Mesh;
+            refused.error = "The mesh is used by " + std::to_string(users) + " node(s). Delete or change them first.";
+            return refused;
+        }
+    }
+    const std::string full = e ? e->path : std::string();
+    const std::shared_ptr<Material> deletedMaterial =
+        e && e->type == AssetType::Material && MaterialLibrary::instance().is_cached(relativePath)
+            ? MaterialLibrary::instance().get(relativePath) : nullptr;
+    AssetOpResult r = ::delete_asset(db, relativePath);
+    if (!r.ok) return r;
+    Scene* scene = model.get_active_scene();
+    if (r.type == AssetType::Material && scene && deletedMaterial) {
+        scene->for_each([&](SceneNode* n) {
+            auto* mesh = n->get_component<MeshComponent>();
+            if (mesh && mesh->material == deletedMaterial) mesh->set_material(MaterialLibrary::instance().get_default());
+        });
+        deletedMaterial->relativePath.clear();   // nothing may save it back
+    }
+    if (r.type == AssetType::Scene && scene && same_file(scene->filePath, full)) scene->filePath.clear();
+    view.forget_textures();
+    return r;
 }

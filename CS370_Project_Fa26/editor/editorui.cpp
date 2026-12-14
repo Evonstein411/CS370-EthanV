@@ -7,6 +7,9 @@
 #include "../rendering/geometry.h"
 #include "../rendering/materials.h"
 #include <cstring>
+#include <filesystem>
+#include "../content/assetpaths.h"
+#include "../content/assetops.h"
 
 #include "editorcontroller.h"
 
@@ -74,6 +77,7 @@ void EditorUI::init() {
     sceneBrowser = new FileBrowser();
     sceneBrowser->set_filter({".df"});
     sceneBrowser->set_start_location(FileBrowser::StartLocation::CWD);
+    sceneBrowser->currentPath = SCENES_DIR;   // first open shows the project's scenes
     sceneBrowser->onFileSelected = [this](const std::string& path) {
         controller.load_scene(path);
         collapsedNodes.clear();
@@ -107,18 +111,12 @@ void EditorUI::init() {
             if (std::filesystem::path(e->relativePath).stem().string() == stem) { done(e->relativePath); return; }
     };
 
-    // save dialog
-    saveDialog = new Panel(280.0f, 140.0f);
-    saveDialog->set_priority(10);
-    auto* saveLabel = new Label(200.0f, 28.0f, "Save Scene As:");
-    saveDialog->add(saveLabel, 0, 0, 2, 1);
-    confirmSaveButton = new Button(100.0f, 32.0f, "Save");
-    confirmSaveButton->on_press = [this] { confirm_save(); };
-    saveDialog->add(confirmSaveButton, 0, 2);
-    cancelSaveButton = new Button(100.0f, 32.0f, "Cancel");
-    cancelSaveButton->on_press = [this] { hide_save_dialog(); };
-    saveDialog->add(cancelSaveButton, 1, 2);
-    saveDialog->hide();
+    // one shared dialog (overlay): Save As, rename, delete confirmation, messages
+    dialog = new Dialog();
+    materialEditor.renameAsset = [this](const std::string& rel, const std::string& name) { rename_asset_to(rel, name); };
+    sceneBrowser->title = "Load Scene";
+    meshBrowser->title = "Import Mesh";
+    textureBrowser->title = "Import Texture";
 
     // content drawer along the bottom; meshes dropped on the viewport become top-level nodes
     drawer.init();
@@ -127,6 +125,19 @@ void EditorUI::init() {
     drawer.set_view_action(AssetType::Material, [this](const AssetEntry& asset) {
         if (auto material = controller.get_material(asset.path)) materialEditor.open(material);
     });
+    drawer.onSelect = [this](const std::string&) { renameFocus = RenameFocus::Drawer; };
+    drawer.onRenameRequest = [this](const std::string& rel) { request_rename_asset(rel); };
+    drawer.onDeleteRequest = [this](const std::string& rel) { request_delete_asset(rel); };
+    drawer.onCreated = [this](AssetType type, const std::string& rel) {
+        if (type == AssetType::Scene) { collapsedNodes.clear(); rebuild_scene_graph(); }
+        if (type == AssetType::Material)
+            if (auto material = controller.get_material(rel)) materialEditor.open(material);   // ready to edit
+    };
+    drawer.onImport = [this](AssetType type) {
+        start_add_asset(type, [this](const std::string&) { drawer.refresh(); });
+    };
+    // F2 renames (skipped by the HUD while a text field is typing)
+    HUD::instance().add_shortcut(GLFW_KEY_F2, 0, [this] { rename_selected(); });
     HUD::instance().on_drop_outside = [this](Widget* source, float x, float y) {
         const AssetEntry* asset = drawer.asset_for_widget(source);
         return asset && controller.drop_asset_at_screen(*asset, x, y);
@@ -149,9 +160,9 @@ void EditorUI::build_menus() {
     };
     const std::vector<MenuDropdown::Item> sceneActions = {
         {"New Scene",     [this] { controller.create_scene(); collapsedNodes.clear(); rebuild_scene_graph(); }},
-        {"Load Scene", [this] { sceneBrowser->open_browser(); }},
-        {"Save Scene",    [this] { show_save_dialog(); }},
-        {"Save As",       [this] { controller.save_scene_as(); }},
+        {"Load Scene",    [this] { sceneBrowser->open_browser(); }},
+        {"Save Scene",    [this] { save_scene(); }},
+        {"Save As",       [this] { show_save_as_dialog(); }},
     };
     const std::vector<MenuDropdown::Item> editorActions = {
         {"Delete",          [this] { delete_selected(); }},
@@ -276,6 +287,7 @@ void EditorUI::update() {
     SceneNode* current = model.get_selected();
     if (current != lastSelected) {
         lastSelected = current;
+        if (current) renameFocus = RenameFocus::Scene;   // picked in the viewport or scene graph
         rebuild_properties(current);
     }
 
@@ -440,18 +452,105 @@ bool EditorUI::handle_scene_graph_drop(Widget* source, SceneNode* newParent) {
     return true;
 }
 
-// Minimal save: writes the active scene back to its own file (or scenes/<name>.df the first
-// time). "Save As" writes a copy to scenes/ under an automatic unique name.
-void EditorUI::show_save_dialog() {
-    controller.save_current_scene();
+void EditorUI::save_scene() {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return;
+    if (scene->filePath.empty()) { show_save_as_dialog(); return; }
+    if (!controller.save_current_scene()) dialog->show_message("Save Scene", "Could not write " + scene->filePath + ".");
 }
 
-void EditorUI::hide_save_dialog() {
-    if (saveDialog) saveDialog->hide();
+// Save As: a name, written to assets/scenes/<name>.df. Overwriting another scene asks first;
+// afterwards the scene uses the new file and name.
+void EditorUI::show_save_as_dialog() {
+    Scene* scene = model.get_active_scene();
+    if (!scene) return;
+    dialog->ask_text("Save Scene As", "Scene name (saved in assets/scenes):", scene->name,
+        [this](const std::string& name) -> std::string {
+            Scene* current = model.get_active_scene();
+            if (!current) return "No scene is open.";
+            const SaveAsTarget target = scene_save_as_target(model.get_assets(), name, current->filePath);
+            if (!target.error.empty()) return target.error;
+            auto write = [this, target] {
+                if (!controller.save_scene_to(target.path)) dialog->show_message("Save Scene As", "Could not write " + target.path + ".");
+                else rebuild_scene_graph();
+            };
+            if (target.exists && !target.isCurrent) {
+                dialog->ask_confirm("Replace Scene", "\"" + name + ".df\" already exists.\nReplace it with this scene?", "Replace", write);
+                return {};
+            }
+            write();
+            return {};
+        }, "Save");
 }
 
-void EditorUI::confirm_save() {
+void EditorUI::after_asset_change() {
+    drawer.refresh();
+    materialEditor.refresh_layout();
+    rebuild_properties(model.get_selected());   // material / mesh pickers list file names
+    rebuild_scene_graph();                      // the top row shows the scene name
+}
 
+void EditorUI::rename_selected() {
+    const std::string& asset = drawer.get_selected_path();
+    const bool drawerFirst = renameFocus == RenameFocus::Drawer && !asset.empty() && drawer.is_visible();
+    if (drawerFirst) { request_rename_asset(asset); return; }
+    if (SceneNode* node = model.get_selected()) { request_rename_node(node); return; }
+    if (!asset.empty() && drawer.is_visible()) request_rename_asset(asset);
+}
+
+void EditorUI::request_rename_asset(const std::string& relativePath) {
+    const AssetEntry* e = model.get_assets().find(relativePath);
+    if (!e) return;
+    std::string why;
+    if (e->type == AssetType::Folder) { dialog->show_message("Rename", "Folders can't be renamed here."); return; }
+    if (is_protected_asset(relativePath, &why)) { dialog->show_message("Rename", why); return; }
+    const std::string fileName = std::filesystem::path(relativePath).filename().string();
+    dialog->ask_text(std::string("Rename ") + asset_type_info(e->type).name, "New name for " + fileName + ":", e->name,
+        [this, relativePath](const std::string& name) -> std::string {
+            const AssetOpResult r = controller.rename_asset(relativePath, name);
+            if (!r.ok) return r.error;
+            after_asset_change();
+            drawer.select(r.newRelativePath);
+            return {};
+        }, "Rename");
+}
+
+void EditorUI::rename_asset_to(const std::string& relativePath, const std::string& newName) {
+    const AssetOpResult r = controller.rename_asset(relativePath, newName);
+    after_asset_change();
+    if (!r.ok) { dialog->show_message("Rename Material", r.error); return; }
+    drawer.select(r.newRelativePath);
+}
+
+void EditorUI::request_rename_node(SceneNode* node) {
+    if (!node) return;
+    dialog->ask_text("Rename Node", "New name for " + node->name + ":", node->name,
+        [this, node](const std::string& name) -> std::string {
+            const std::string error = controller.rename_node(node, name);
+            if (!error.empty()) return error;
+            rebuild_properties(model.get_selected());
+            return {};
+        }, "Rename");
+}
+
+void EditorUI::request_delete_asset(const std::string& relativePath) {
+    const AssetEntry* e = model.get_assets().find(relativePath);
+    if (!e) return;
+    std::string why;
+    if (e->type == AssetType::Folder) { dialog->show_message("Delete", "Folders can't be deleted here."); return; }
+    if (is_protected_asset(relativePath, &why)) { dialog->show_message("Delete", why); return; }
+    const std::string usage = controller.describe_asset_usage(relativePath);
+    const std::string fileName = std::filesystem::path(relativePath).filename().string();
+    dialog->ask_confirm("Delete " + std::string(asset_type_info(e->type).name),
+                        "Delete " + fileName + "?" + (usage.empty() ? "" : "\n" + usage) + "\nThe file is removed from disk.", "Delete",
+        [this, relativePath] {
+            const Material* open = materialEditor.get_material();
+            const bool editorShowsIt = open && open->relativePath == relativePath;
+            const AssetOpResult r = controller.delete_asset(relativePath);
+            if (!r.ok) { dialog->show_message("Delete", r.error); return; }
+            if (editorShowsIt) materialEditor.close();
+            after_asset_change();
+        });
 }
 
 void EditorUI::toggle_camera_mode() {
@@ -586,6 +685,13 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                     rows[rowIndex].str = s;
                     rows[rowIndex].push();
                 };
+                if (row.prop.name == "Name") {
+                    // node names must stay unique (camera:<name> references); cameras take theirs along
+                    tf->onCommit = [this, node](const std::string& s) {
+                        const std::string error = controller.rename_node(node, s);
+                        if (!error.empty()) dialog->show_message("Rename Node", error);
+                    };
+                }
                 content->add(tf, baseCol, gridRow);
                 row.tfString = tf;
                 break;

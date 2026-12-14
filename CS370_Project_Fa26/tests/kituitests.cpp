@@ -628,6 +628,12 @@ int main() {
 
         bool confirmed = false;
         dlg->ask_confirm("Delete", "Delete brick.dfmat?", "Delete", [&confirmed] { confirmed = true; });
+        check(hud.mouse_button(5.0f, 940.0f, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS) && dlg->is_open(), "the dialog is modal: a click elsewhere is swallowed");
+        hud.mouse_button(5.0f, 940.0f, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE);
+        check(hud.key(GLFW_KEY_DELETE, GLFW_PRESS), "editor hotkeys (Delete) are held back while the dialog is open");
+        int shortcutRuns = 0;
+        hud.add_shortcut(GLFW_KEY_F9, 0, [&shortcutRuns] { ++shortcutRuns; });
+        check(!hud.run_shortcut(GLFW_KEY_F9, GLFW_PRESS, 0) && shortcutRuns == 0, "shortcuts wait while a dialog is open");
         check(dlg->is_open() && !dlg->input && dlg->okButton->label == "Delete", "ask_confirm shows the confirm button and no text field");
         check(hud.find_topmost_widget(cx(dlg->okButton), cy(dlg->okButton)) == dlg->okButton, "the dialog's buttons are hit above other widgets");
         click(cx(dlg->okButton), cy(dlg->okButton));
@@ -636,6 +642,7 @@ int main() {
         check(dlg->is_open() && !dlg->cancelButton, "show_message has just OK");
         click(cx(dlg->okButton), cy(dlg->okButton));
         check(!dlg->is_open(), "OK closes the message");
+        check(hud.run_shortcut(GLFW_KEY_F9, GLFW_PRESS, 0) && shortcutRuns == 1, "shortcuts work again after the dialog closes");
     }
 
     // ---- round 3: file browser -------------------------------------------------------------

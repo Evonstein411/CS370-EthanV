@@ -28,6 +28,8 @@ public:
     const AssetEntry* find(const std::string& relativePath) const;
     std::vector<const AssetEntry*> all_of_type(AssetType type) const;
     size_t size() const { return entries.size(); }
+    unsigned get_revision() const { return revision; }   // bumped by every scan(); views rebuild on change
+    std::string to_relative(const std::string& path) const;   // file system path -> "meshes/cube.obj"
 
     // Folders hidden from browsing (relative to root). Fonts are engine data, not user assets.
     std::vector<std::string> hiddenFolders{"fonts"};
@@ -41,6 +43,7 @@ public:
 private:
     std::string root;
     std::vector<AssetEntry> entries;
+    unsigned revision = 0;
 
     bool is_hidden(const std::string& relativePath) const;
 };

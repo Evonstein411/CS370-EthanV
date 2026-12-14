@@ -23,6 +23,7 @@ public:
     bool character(unsigned int codepoint);
     bool key(int key, int action);   // Escape first dismisses the topmost open overlay popup
     bool dismiss_topmost_overlay();  // true if an overlay with on_dismiss was closed
+    Widget* modal_overlay() const;   // the open modal overlay (a dialog), if any
     // Wheel at the last cursor position; bubbles up the parents until one consumes it. With shift
     // held a vertical wheel scrolls horizontally.
     bool scroll(float dx, float dy, bool shift = false);

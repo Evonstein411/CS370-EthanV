@@ -45,6 +45,7 @@ private:
     Submit pendingSubmit;
     std::function<void()> pendingConfirm;
     bool closing = false;
+    unsigned generation = 0;   // bumped by every build(); a callback that reopened us wins
 
     void build(const std::string& title, const std::string& message, bool withInput,
                const std::string& okLabel, bool withCancel);
