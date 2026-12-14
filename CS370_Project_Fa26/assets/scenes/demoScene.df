@@ -1,0 +1,375 @@
+DESERTFOX_SCENE 3
+NODE
+  name House
+  position 0 0 0
+  rotation 0 0 0
+  scale 1 1 1
+  enabled 1
+  COMPONENT Mesh
+  mesh none
+  material materials/default.dfmat
+  END_COMPONENT
+  NODE
+    name wall1
+    position 0 4.13855 -19.65
+    rotation -0 0 -0
+    scale 33.2192 31.0652 1
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/dirtyBrickTex.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name wall2
+    position 17.0456 4.34709 -0.215253
+    rotation -0 0 -0
+    scale 1.36034 7.9658 41.0889
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/dirtyBrickTex.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name mirror1
+    position 16.3417 4.46633 0.245525
+    rotation 0 -90 0
+    scale 10 6 0.1
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/mirror1.dfmat
+    END_COMPONENT
+    COMPONENT Camera
+    projection Perspective
+    fov 50
+    orthoSize 10
+    near 0.1
+    far 200
+    renderToTexture 1
+    target 512 512
+    lit 1
+    isMain 0
+    mirror 1
+    END_COMPONENT
+  END
+  NODE
+    name wall 3
+    position 0 2.42542 20.1349
+    rotation -0 0 -0
+    scale 32.9144 36.9765 1
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/dirtyBrickTex.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name table
+    position 0.799264 0.51473 0
+    rotation -0 0 -0
+    scale 1 1 1
+    enabled 1
+    COMPONENT Mesh
+    mesh none
+    material materials/default.dfmat
+    END_COMPONENT
+    NODE
+      name tabletop
+      position 0 3.11959 0
+      rotation -0 0 -0
+      scale 7.57699 0.3 3.70529
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/woodFurniture.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name leg1
+      position -3.54489 1.65 -1.62743
+      rotation -0 0 -0
+      scale 0.5 3 0.5
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/woodFurniture.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name leg2
+      position -3.49339 1.65 1.66867
+      rotation -0 0 -0
+      scale 0.5 3 0.5
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/woodFurniture.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name leg3
+      position 3.51969 1.69632 1.6479
+      rotation -0 0 -0
+      scale 0.5 3 0.5
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/woodFurniture.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name leg4
+      position 3.3896 1.65 -1.63012
+      rotation -0 0 -0
+      scale 0.5 3 0.5
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/woodFurniture.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name glassMug
+      position -2.72883 3.15807 1.36137
+      rotation -0 0 -0
+      scale 0.44 0.44 0.44
+      enabled 1
+      COMPONENT Mesh
+      mesh mug
+      material materials/glassWindow.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name golfball
+      position 1.62377 3.56222 -0.680914
+      rotation -0 0 -0
+      scale 0.2924 0.2924 0.2924
+      enabled 1
+      COMPONENT Mesh
+      mesh sphere
+      material materials/golfBall.dfmat
+      END_COMPONENT
+    END
+  END
+  NODE
+    name floorobjects
+    position 0 0 0
+    rotation -0 0 -0
+    scale 1 1 1
+    enabled 1
+    COMPONENT Mesh
+    mesh none
+    material materials/default.dfmat
+    END_COMPONENT
+    NODE
+      name floor
+      position 0 0.0430862 0.0881794
+      rotation -0 0 -0
+      scale 32.4862 1 38.9344
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/woodTex.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name carpet
+      position 0.0585093 0.635176 0
+      rotation -0 0 -0
+      scale 12.2321 0.01 8.76256
+      enabled 1
+      COMPONENT Mesh
+      mesh cylinder
+      material materials/floor.dfmat
+      END_COMPONENT
+    END
+  END
+  NODE
+    name windowWall
+    position 0 0 0
+    rotation -0 0 -0
+    scale 1 1 1
+    enabled 1
+    COMPONENT Mesh
+    mesh none
+    material materials/default.dfmat
+    END_COMPONENT
+    NODE
+      name wall4bottom
+      position -16.9582 1.64861 0
+      rotation -0 0 -0
+      scale 1.29965 3.54781 39.7854
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/dirtyBrickTex.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name wall4top
+      position -16.8277 7.83151 0
+      rotation -0 0 -0
+      scale 1 1 40.1891
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/dirtyBrickTex.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name wall4left
+      position -17.2188 5.27854 15.4737
+      rotation -0 0 -0
+      scale 1 4.21 22.2889
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/dirtyBrickTex.dfmat
+      END_COMPONENT
+    END
+    NODE
+      name wall4right
+      position -17.0632 4.83561 -12.0915
+      rotation -0 0 -0
+      scale 1 6.15 15.4518
+      enabled 1
+      COMPONENT Mesh
+      mesh cube
+      material materials/dirtyBrickTex.dfmat
+      END_COMPONENT
+    END
+  END
+  NODE
+    name roofmirror
+    position 11 14 -0.191839
+    rotation -0 0 45
+    scale 1 17 40
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/woodTex.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name roofWindow
+    position -11 14 0
+    rotation -0 0 -45
+    scale 1 17 46.7402
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/woodTex.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name rooftop
+    position 0 19.4534 0
+    rotation -0 0 -0
+    scale 11.8842 1 42.752
+    enabled 1
+    COMPONENT Mesh
+    mesh cube
+    material materials/woodTex.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name lightFixture
+    position 0.481921 18.3602 -0.277844
+    rotation -0 0 -0
+    scale 1 1 1
+    enabled 1
+    COMPONENT Mesh
+    mesh cone
+    material materials/default.dfmat
+    END_COMPONENT
+  END
+  NODE
+    name lights
+    position 0 0 0
+    rotation -0 0 -0
+    scale 1 1 1
+    enabled 1
+    COMPONENT Mesh
+    mesh none
+    material materials/default.dfmat
+    END_COMPONENT
+    NODE
+      name spotlight
+      position 0.612725 17.3072 -0.173681
+      rotation -90 0 -0
+      scale 1 1 1
+      enabled 1
+      COMPONENT Light
+      kind Spot
+      color 1 1 1 1
+      intensity 1
+      ambient 0
+      specular 1
+      enabled 1
+      castShadows 1
+      spotCutoff 30
+      spotExponent 8
+      END_COMPONENT
+    END
+    NODE
+      name dirLight
+      position 0 0 0
+      rotation -90 0 -0
+      scale 1 1 1
+      enabled 1
+      COMPONENT Light
+      kind Directional
+      color 1 0.866171 0.709067 1
+      intensity 0.5
+      ambient 0
+      specular 1
+      enabled 1
+      castShadows 1
+      spotCutoff 30
+      spotExponent 8
+      END_COMPONENT
+    END
+    NODE
+      name point
+      position -16.6546 5.02461 1.84727
+      rotation -90 0 -0
+      scale 1 1 1
+      enabled 1
+      COMPONENT Light
+      kind Point
+      color 1 1 1 1
+      intensity 0.5
+      ambient 0
+      specular 1
+      enabled 1
+      castShadows 1
+      spotCutoff 30
+      spotExponent 8
+      END_COMPONENT
+    END
+  END
+END
+NODE
+  name hill
+  position -25.4573 1.84688 0
+  rotation 0 0 0
+  scale 5.22355 5.48 27.7246
+  enabled 1
+  COMPONENT Mesh
+  mesh sphere
+  material materials/grassGreen.dfmat
+  END_COMPONENT
+END
+NODE
+  name Sky
+  position 0 0 0
+  rotation 0 0 0
+  scale 106.236 106.236 106.236
+  enabled 1
+  COMPONENT Mesh
+  mesh inverse_unitcube
+  material materials/skyBlue.dfmat
+  END_COMPONENT
+END

@@ -1,0 +1,9 @@
+DESERTFOX_MATERIAL 2
+name glassWindow
+mode Phong
+unlit 0
+color 1 1 1 1
+ambient 0.887467 1 0.976368 0.3
+diffuse 0.875733 1 0.973904 0.3
+specular 0.5 0.5 0.5 0.3
+shininess 25

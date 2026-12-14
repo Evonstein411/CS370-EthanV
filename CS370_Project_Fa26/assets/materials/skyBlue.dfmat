@@ -1,0 +1,9 @@
+DESERTFOX_MATERIAL 2
+name skyBlue
+mode SolidColor
+unlit 0
+color 0.0331999 0.738964 1 0.875
+ambient 0.2 0.2 0.2 1
+diffuse 0.8 0.8 0.8 1
+specular 0.5 0.5 0.5 1
+shininess 25

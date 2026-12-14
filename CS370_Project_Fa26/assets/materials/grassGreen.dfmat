@@ -1,0 +1,9 @@
+DESERTFOX_MATERIAL 2
+name grassGreen
+mode SolidColor
+unlit 0
+color 0.0715 0.65 0 1
+ambient 0 1 0.13 1
+diffuse 0.41 1 0 1
+specular 0.56 1 0 1
+shininess 25

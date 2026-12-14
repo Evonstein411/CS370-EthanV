@@ -1,0 +1,11 @@
+DESERTFOX_MATERIAL 2
+name dirtyBrickTex
+mode Texture
+unlit 0
+color 1 1 1 1
+ambient 1 1 1 1
+diffuse 0.8 0.8 0.8 1
+specular 0.5 0.5 0.5 1
+shininess 25
+layer mix 1 repeat textures/brick.jpeg
+layer add 0.5 repeat textures/dirt.png

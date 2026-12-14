@@ -1,0 +1,9 @@
+DESERTFOX_MATERIAL 2
+name woodFurniture
+mode Phong
+unlit 0
+color 1 1 1 1
+ambient 0.43 0.1935 0 1
+diffuse 0.395 0.1659 0 1
+specular 0.5 0.5 0.5 1
+shininess 25
