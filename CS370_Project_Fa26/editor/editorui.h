@@ -125,8 +125,8 @@ private:
     Panel* sceneGraphPanel = nullptr;
 
 
-    Panel* propertiesPanel = nullptr;
-    Section* propertiesSection = nullptr;
+    static constexpr float PANEL_TOP = 75.0f;    // first row under the top bar
+    DockPanel* propertiesDock = nullptr;
     std::vector<PropertyRow> rows;
     MaterialEditor materialEditor;
 
@@ -136,11 +136,12 @@ private:
     // top bar
     MenuDropdown* addMenu = nullptr;      // Add: object, lights, camera, mirror
     MenuDropdown* sceneMenu = nullptr;    // Scene: new, load, save, save as
-    MenuDropdown* editorMenu = nullptr;   // Editor: delete, clear selection, panels
+    MenuDropdown* editorMenu = nullptr;   // Editor: delete, clear selection
+    MenuDropdown* viewMenu = nullptr;     // View: show/hide every major panel
     ToolStrip* toolStrip = nullptr;       // Ortho/Persp, Move/Rot/Scl (W/E/R), World/Local (X)
 
 
-    Section* sceneGraphSection = nullptr;
+    DockPanel* sceneGraphDock = nullptr;
 
     // scene graph tree rows (rebuilt whenever the scene structure revision changes)
     struct SceneGraphRow {

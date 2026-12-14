@@ -48,21 +48,17 @@ void EditorUI::init() {
                         [this] { return std::string(model.get_gizmo_space() == GizmoSpace::Local ? "Local" : "World"); });
 
     // scene graph
-    sceneGraphSection = new Section(HUD::instance().get_screen_width()-220.0f, 75.0f, 220.0f, 0.0f, "Scene Graph");
+    // major panels share the DockPanel chrome: header + X, move, resize, scrolling body
+    sceneGraphDock = new DockPanel(HUD::instance().get_screen_width() - 240.0f, PANEL_TOP, 240.0f, 300.0f, "Scene Graph");
     sceneGraphPanel = new Panel(200.0f, 0.0f);
     sceneGraphPanel->gapY = 4.0f;
     sceneGraphPanel->gapX = 4.0f;
     // dropping on empty space in the tree moves the node to the top level
     sceneGraphPanel->on_drop_callback = [this](Widget* source) { return handle_scene_graph_drop(source, nullptr); };
-    sceneGraphSection->add(sceneGraphPanel);
-    sceneGraphSection->collapsed = false;
-    sceneGraphSection->set_priority(4);
+    sceneGraphDock->content->add(sceneGraphPanel, 0, 0);
 
     // properties
-    propertiesPanel = new Panel(0.0f, 75.0f, 320.0f, 0.0f);
-
-    propertiesSection = new Section(320.0f, 0.0f, "Properties");
-    propertiesPanel->add(propertiesSection, 0, 0);
+    propertiesDock = new DockPanel(8.0f, PANEL_TOP, 320.0f, 300.0f, "Properties");
 
     // material panel: its own panel beside Properties, shown/hidden on its own
     materialEditor.init();
@@ -122,6 +118,8 @@ void EditorUI::init() {
 
     // content drawer along the bottom; meshes dropped on the viewport become top-level nodes
     drawer.init();
+    // Ctrl+Space shows/hides the content drawer (HUD skips shortcuts while a text field types)
+    HUD::instance().add_shortcut(GLFW_KEY_SPACE, GLFW_MOD_CONTROL, [this] { drawer.toggle_visible(); });
     drawer.set_view_action(AssetType::Material, [this](const AssetEntry& asset) {
         if (auto material = controller.get_material(asset.path)) materialEditor.open(material);
     });
@@ -154,7 +152,15 @@ void EditorUI::build_menus() {
     const std::vector<MenuDropdown::Item> editorActions = {
         {"Delete",          [this] { delete_selected(); }},
         {"Clear Selection", [this] { clear_selection(); }},
-        {"Material Panel",  [this] { toggle_material_panel(); }},
+    };
+
+    // View: every major panel with its open state (read live, so closing with X shows here)
+    const std::vector<MenuDropdown::Item> viewActions = {
+        {"Scene Graph",     [this] { sceneGraphDock->toggle(); },  [this] { return sceneGraphDock->is_open(); }},
+        {"Properties",      [this] { propertiesDock->toggle(); },  [this] { return propertiesDock->is_open(); }},
+        {"Material Editor", [this] { toggle_material_panel(); },   [this] { return materialEditor.is_visible(); }},
+        {"Content Drawer",  [this] { drawer.toggle_visible(); },   [this] { return drawer.is_visible(); }},
+        {"Tool Strip",      [this] { toolStrip->set_hidden(!toolStrip->hidden); }, [this] { return !toolStrip->hidden; }},
     };
 
     struct MenuSpec { const char* label; const std::vector<MenuDropdown::Item>* items; MenuDropdown** slot; };
@@ -162,6 +168,7 @@ void EditorUI::build_menus() {
         {"Add",    &addActions,    &addMenu},
         {"Scene",  &sceneActions,  &sceneMenu},
         {"Editor", &editorActions, &editorMenu},
+        {"View",   &viewActions,   &viewMenu},
     };
     int col = 0;
     for (const MenuSpec& m : menus) {
@@ -241,9 +248,16 @@ void EditorUI::update() {
     drawer.update();
     materialEditor.update();
 
-    // keep the scene graph pinned to the right edge as it grows
-    if (sceneGraphSection)
-        sceneGraphSection->x = static_cast<float>(HUD::instance().get_screen_width()) - sceneGraphSection->w - 8.0f;
+    // panels stay between the top bar and the drawer (no more running behind it)
+    const float screenW = static_cast<float>(HUD::instance().get_screen_width());
+    const float screenH = static_cast<float>(HUD::instance().get_screen_height());
+    DockPanel* drawerPanel = drawer.get_panel();
+    const float workBottom = drawerPanel && drawerPanel->is_open() ? drawerPanel->y - 4.0f : screenH;
+    DockPanel::set_work_area(topbar ? topbar->y + topbar->h + 4.0f : PANEL_TOP, workBottom);
+
+    // until the user moves it, the scene graph stays pinned to the right edge as it grows
+    if (sceneGraphDock && !sceneGraphDock->userPlaced)
+        sceneGraphDock->x = screenW - sceneGraphDock->w - 8.0f;
 
     SceneNode* current = model.get_selected();
     if (current != lastSelected) {
@@ -257,16 +271,19 @@ void EditorUI::update() {
         lastSelectedMaterial = selectedMaterial;
         if (materialEditor.is_open() && selectedMaterial) open_material_panel(current);
     }
-    if (propertiesPanel)
-        materialEditor.set_position(propertiesPanel->x + propertiesPanel->w + 8.0f, propertiesPanel->y);
+    // the material editor opens beside Properties until the user moves it
+    if (DockPanel* mp = materialEditor.panel(); mp && !mp->userPlaced && propertiesDock)
+        materialEditor.set_position(propertiesDock->is_open() ? propertiesDock->x + propertiesDock->w + 8.0f : propertiesDock->x,
+                                    propertiesDock->y);
 
     for (auto& row : rows)
         row.pull();
 
-    // tool strip sits just left of the scene graph, under the top bar
-    if (toolStrip && sceneGraphSection) {
-        toolStrip->x = sceneGraphSection->x - toolStrip->w - 6.0f;
-        toolStrip->y = sceneGraphSection->y;
+    // tool strip sits just left of the scene graph (or the right edge when that is closed)
+    if (toolStrip) {
+        const bool besideGraph = sceneGraphDock && sceneGraphDock->is_open();
+        toolStrip->x = (besideGraph ? sceneGraphDock->x : screenW) - toolStrip->w - 6.0f;
+        toolStrip->y = besideGraph ? sceneGraphDock->y : PANEL_TOP;
         toolStrip->refresh();   // W/E/R/X change the model; the strip follows
     }
 }
@@ -431,9 +448,9 @@ void EditorUI::toggle_camera_mode() {
 
 
 void EditorUI::rebuild_properties(SceneNode* node) {
-    Panel* content = propertiesSection ? propertiesSection->content : nullptr;
+    Panel* content = propertiesDock ? propertiesDock->content : nullptr;
     if (!content) return;
-    propertiesSection->clear_content();
+    propertiesDock->clear_content();
     rows.clear();
 
     if (!node) {
@@ -506,16 +523,10 @@ void EditorUI::rebuild_properties(SceneNode* node) {
                 break;
             }
             case PropertyType::Color: {
-                const char* labels[] = {"R", "G", "B", "A"};
-                for (int c = 0; c < 4; ++c) {
-                    auto* tf = new TextField<float>(55.0f, 28.0f, labels[c], 8, true);
-                    tf->set_text(format_float(row.v4[c], 2));
-                    tf->onCommit = [this, rowIndex, c](float n) {
-                        rows[rowIndex].v4[c] = n;
-                        rows[rowIndex].push();
-                    };
-                    content->add(tf, baseCol + c, gridRow);
-                }
+                // swatch + picker popup, writing the same vec4 property
+                auto* swatch = new ColorSwatch(56.0f, 30.0f, &rows[rowIndex].v4);
+                swatch->on_change = [this, rowIndex](const vmath::vec4&) { rows[rowIndex].push(); };
+                content->add(swatch, baseCol, gridRow);
                 break;
             }
             case PropertyType::Enum: {
@@ -570,7 +581,6 @@ void EditorUI::rebuild_properties(SceneNode* node) {
         }
         switch (row.prop.type) {
             case PropertyType::Vec3:  nextCol = baseCol + 3; break;
-            case PropertyType::Color: nextCol = baseCol + 4; break;
             case PropertyType::Enum:  nextCol = baseCol + (materialRowHasEdit ? 3 : 2); materialRowHasEdit = false; break;
             default:                  nextCol = baseCol + 1; break;
         }

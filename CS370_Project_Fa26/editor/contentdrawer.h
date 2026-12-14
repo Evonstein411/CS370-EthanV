@@ -26,8 +26,13 @@ public:
     // View-side activation for a type (e.g. Material opens the Material Editor) instead of the
     // controller's activate_asset. Registered by EditorUI.
     void set_view_action(AssetType type, std::function<void(const AssetEntry&)> action);
-    bool is_collapsed() const { return collapsed; }
-    float get_height() const;
+    bool is_collapsed() const { return panel && panel->collapsed; }
+    float get_height() const;          // 0 while hidden
+    // shown/hidden (View menu, X, Ctrl+Space); the height is remembered while hidden
+    bool is_visible() const { return panel && panel->is_open(); }
+    void set_visible(bool visible);
+    void toggle_visible() { set_visible(!is_visible()); }
+    DockPanel* get_panel() const { return panel; }
 
     // The asset a dragged widget stands for (nullptr if it is not one of our tiles).
     const AssetEntry* asset_for_widget(const Widget* w) const;
@@ -36,7 +41,7 @@ private:
     SceneModel& model;
     EditorController& controller;
 
-    Panel* root = nullptr;
+    DockPanel* panel = nullptr;   // docked bottom, resized from its top edge
     Panel* header = nullptr;
     Panel* body = nullptr;
     Button* actionButton = nullptr;
@@ -49,13 +54,15 @@ private:
 
     std::string currentFolder;
     std::string selectedPath;
-    bool collapsed = false;
     bool dirty = true;
     int lastColumns = -1;
 
     static constexpr float TILE_W = 112.0f;
     static constexpr float TILE_H = 112.0f;
     static constexpr float TILE_GAP = 8.0f;
+    static constexpr float DEFAULT_HEIGHT = 240.0f;
+    static constexpr float MIN_HEIGHT = 110.0f;
+    static constexpr float MAX_HEIGHT_FRACTION = 0.75f;   // of the window height
 
     std::unordered_map<int, std::function<void(const AssetEntry&)>> viewActions;
     void rebuild();

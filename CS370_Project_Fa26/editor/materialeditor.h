@@ -24,7 +24,8 @@ public:
 
     void init();                              // its own top-level panel, hidden until opened
     void set_position(float x, float y);
-    bool is_visible() const { return section && !section->hidden; }
+    bool is_visible() const { return section && section->is_open(); }
+    DockPanel* panel() const { return section; }
     void open(const std::shared_ptr<Material>& material);
     void close();
     bool is_open() const { return static_cast<bool>(material); }
@@ -50,7 +51,8 @@ private:
 
     SceneModel& model;
     EditorController& controller;
-    Section* section = nullptr;
+    DockPanel* section = nullptr;            // shared panel chrome (X closes)
+    void release();                           // forget the material, clear the rows
     std::shared_ptr<Material> material;
     std::deque<Row> rows;                     // deque: widgets keep pointers into rows
     std::string layoutKey;

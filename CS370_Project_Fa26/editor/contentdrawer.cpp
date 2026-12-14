@@ -7,21 +7,22 @@ ContentDrawer::ContentDrawer(SceneModel& model, EditorController& controller)
     : model(model), controller(controller) {}
 
 void ContentDrawer::init() {
-    root = new Panel(0.0f, 0.0f);
-    root->gapY = 6.0f;
-    root->color = HUD_CANVAS;
-    header = new Panel(0.0f, 0.0f);
-    header->drawBackground = false;
-    header->padX = 0.0f;
-    header->padY = 0.0f;
-    body = new Panel(0.0f, 0.0f);
-    body->drawBackground = false;
+    // same chrome as the other panels; docked full width along the bottom, resized from the
+    // drag handle on its top edge, collapsible from the header arrow
+    panel = new DockPanel(0.0f, 0.0f, 800.0f, DEFAULT_HEIGHT, "Content");
+    panel->dock = DockPanel::Dock::Bottom;
+    panel->autoSize = false;
+    panel->movable = false;
+    panel->resizeEdges = DockPanel::EDGE_TOP;
+    panel->minH = MIN_HEIGHT;
+    panel->color = HUD_CANVAS;
+    header = panel->header_extras();   // Up, breadcrumbs and actions live in the header
+    header->gapX = 4.0f;
+    body = panel->content;             // tiles scroll when the drawer is short
     body->padX = 0.0f;
-    body->padY = 0.0f;
+    body->padY = 4.0f;
     body->gapX = TILE_GAP;
     body->gapY = TILE_GAP;
-    root->add(header, 0, 0);
-    root->add(body, 0, 1);
     rebuild();
 }
 
@@ -33,27 +34,30 @@ void ContentDrawer::clear_panel(Panel* panel) {
 }
 
 int ContentDrawer::columns_for_width(float width) const {
-    const float usable = width - root->padX * 2.0f + TILE_GAP;
+    const float usable = width - DockPanel::BORDER * 2.0f - DockPanel::SCROLLBAR_W + TILE_GAP;
     return std::max(1, static_cast<int>(usable / (TILE_W + TILE_GAP)));
 }
 
 float ContentDrawer::get_height() const {
-    return root ? root->h : 0.0f;
+    return is_visible() ? panel->h : 0.0f;
+}
+
+void ContentDrawer::set_visible(bool visible) {
+    if (!panel) return;
+    if (visible) panel->open();
+    else panel->close();
 }
 
 void ContentDrawer::update() {
-    if (!root) return;
+    if (!panel) return;
     const float screenW = static_cast<float>(HUD::instance().get_screen_width());
     const float screenH = static_cast<float>(HUD::instance().get_screen_height());
 
     if (columns_for_width(screenW) != lastColumns) dirty = true;
     if (dirty) rebuild();
 
-    // dock along the bottom edge, full width
-    root->w = screenW;
-    root->stretched = true;
-    root->x = 0.0f;
-    root->y = screenH - root->h;
+    panel->maxH = screenH * MAX_HEIGHT_FRACTION;
+    panel->layout();   // docked: full width along the bottom edge
 
     const AssetEntry* selected = model.get_assets().find(selectedPath);
     if (actionButton) {
@@ -78,10 +82,6 @@ void ContentDrawer::rebuild_header() {
     actionButton = nullptr;
     int col = 0;
 
-    auto* toggle = new Button(48.0f, 40.0f, collapsed ? "> Content" : "v Content");
-    toggle->color = HUD_SECTION;
-    toggle->on_press = [this] { set_collapsed(!collapsed); };
-    header->add(toggle, col++, 0);
 
     auto* up = new Button(48.0f, 40.0f, "Up");
     up->set_enabled(!currentFolder.empty());
@@ -138,7 +138,6 @@ void ContentDrawer::rebuild_header() {
 void ContentDrawer::rebuild_body() {
     clear_panel(body);
     tiles.clear();
-    body->set_hidden(collapsed);
 
     const float screenW = static_cast<float>(HUD::instance().get_screen_width());
     lastColumns = columns_for_width(screenW);
@@ -177,9 +176,7 @@ void ContentDrawer::refresh() {
 }
 
 void ContentDrawer::set_collapsed(bool newCollapsed) {
-    collapsed = newCollapsed;
-    dirty = true;
-    rebuild();
+    if (panel) panel->set_collapsed(newCollapsed);
 }
 
 void ContentDrawer::select(const std::string& relativePath) {

@@ -155,8 +155,9 @@ MaterialEditor::MaterialEditor(SceneModel& model, EditorController& controller)
     : model(model), controller(controller) {}
 
 void MaterialEditor::init() {
-    section = new Section(340.0f, 75.0f, 900.0f, 0.0f, "Material");
+    section = new DockPanel(340.0f, 75.0f, 420.0f, 300.0f, "Material Editor");
     section->hidden = true;
+    section->on_close = [this] { release(); };   // X (or View) closes: drop the material too
 }
 
 void MaterialEditor::set_position(float x, float y) {
@@ -182,19 +183,21 @@ void MaterialEditor::select_choice(const std::string& propName, const std::strin
 void MaterialEditor::open(const std::shared_ptr<Material>& newMaterial) {
     material = newMaterial;
     if (!section) return;
-    section->hidden = !material;
+    if (material) section->open(); else section->close();
     section->collapsed = false;
     layoutKey.clear();
     rebuild();
 }
 
-void MaterialEditor::close() {
+void MaterialEditor::release() {
     material.reset();
     rows.clear();
-    if (section) {
-        section->clear_content();
-        section->hidden = true;
-    }
+    if (section) section->clear_content();
+}
+
+void MaterialEditor::close() {
+    release();
+    if (section && section->is_open()) section->close();
 }
 
 std::vector<std::string> MaterialEditor::texture_choices() const {
@@ -236,9 +239,6 @@ void MaterialEditor::rebuild() {
     Panel* content = section->content;
 
     content->add(new Label(300.0f, 28.0f, material->relativePath), 0, 0, 4);
-    auto* closeButton = new Button(60.0f, 28.0f, "Close");
-    closeButton->on_press = [this] { close(); };
-    content->add(closeButton, 4, 0);
 
     std::vector<Property> props;
     Material* target = material.get();
@@ -276,14 +276,10 @@ void MaterialEditor::rebuild() {
                 break;
             }
             case PropertyType::Color: {
-                const char* labels[] = {"R", "G", "B", "A"};
-                for (int c = 0; c < 4; ++c) {
-                    auto* tf = new TextField<float>(66.0f, 28.0f, labels[c], 8, true);
-                    tf->set_text(format_float(row.v4[c], 2));
-                    tf->onCommit = [r, c](float n) { r->v4[c] = n; r->push(); };
-                    content->add(tf, column++, gridRow);
-                    row.tfColor[c] = tf;
-                }
+                // swatch + picker popup; ambient/diffuse/specular stay narrow on one line
+                auto* swatch = new ColorSwatch(56.0f, 30.0f, &row.v4);
+                swatch->on_change = [r](const vmath::vec4&) { r->push(); };
+                content->add(swatch, column++, gridRow);
                 break;
             }
             case PropertyType::Enum: {

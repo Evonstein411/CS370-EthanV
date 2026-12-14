@@ -29,6 +29,7 @@ void EditorController::handle_key(int key, int action, int mods) {
         ctrlDown = action != GLFW_RELEASE;
 
     if (HUD::instance().key(key, action)) return;
+    if (HUD::instance().run_shortcut(key, action, mods)) return;   // e.g. Ctrl+Space (drawer)
 
     if (key == GLFW_KEY_ESCAPE && action == GLFW_PRESS) {
         clear_selection();
