@@ -32,6 +32,14 @@ struct Widget {
     bool raiseOnClick = false;   // top-level widgets with this come to the front when clicked
     std::function<void()> on_outside_click;   // open overlays: called on a press outside it and its parent
     std::function<void()> on_dismiss;         // open overlays: close me (Escape asks the topmost one)
+    // Right-click (HUD bubbles it up the parents until one takes it). The default runs
+    // on_context_menu if set, e.g. to open a ContextMenu at (mx, my).
+    std::function<void(float mx, float my)> on_context_menu;
+    virtual bool on_context_click(float mx, float my) {
+        if (!on_context_menu) return false;
+        on_context_menu(mx, my);
+        return true;
+    }
 
     std::function<void(float, float)> on_drag_callback;
     std::function<void()> on_release_callback;

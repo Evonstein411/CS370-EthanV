@@ -15,6 +15,7 @@ struct Label : Widget {
     std::string label;
     float textSize = HUD_FONT;
     vmath::vec4 color = HUD_LABEL;
+    vmath::vec4 textColor = TEXT_COLOR;
 
     Label(float w, float h, std::string label = "");
 

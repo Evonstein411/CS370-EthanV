@@ -35,6 +35,7 @@ public:
     bool run_shortcut(int key, int action, int mods);   // wheel at the last cursor position; bubbles up parents until consumed
 
     void clear_focus();
+    void focus(Widget* w);   // give keyboard focus (e.g. a dialog's text field)
     bool is_dragging() const { return dragging; }
     // Called when a drag is released over no widget at all (e.g. the 3D viewport).
     std::function<bool(Widget* source, float mx, float my)> on_drop_outside;
@@ -73,6 +74,7 @@ private:
     Widget* find_drop_target(float mx, float my);
     void set_drop_target(Widget* target);
     void end_drag();
+    void close_outside_overlays(Widget* hit);   // overlays with on_outside_click not containing hit
     void draw_drag_ghost(const RenderContext& ctx) const;
 
     std::vector<Widget*> collect_overlays() const;   // visible overlay widgets, stable-sorted by priority

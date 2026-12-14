@@ -165,17 +165,19 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
     begin_event();
     bool consumed = false;
 
-    if (action == GLFW_PRESS && button == GLFW_MOUSE_BUTTON_LEFT) {
+    if (action == GLFW_PRESS && button == GLFW_MOUSE_BUTTON_RIGHT) {
+        // right-click: close outside popups (an open context menu), then offer it to the widget
+        // under the cursor and its parents; unhandled right-clicks reach the app (camera look)
+        Widget* hit = find_topmost_widget(mx, my);
+        close_outside_overlays(hit);
+        for (Widget* w = hit; w && !consumed; w = w->parent)
+            if (!w->pendingDelete) consumed = w->on_context_click(mx, my);
+    }
+    else if (action == GLFW_PRESS && button == GLFW_MOUSE_BUTTON_LEFT) {
         Widget* hit = find_topmost_widget(mx, my);
 
         // open overlays that close on an outside press (e.g. the color picker)
-        for (Widget* o : collect_overlays()) {
-            if (!o->on_outside_click) continue;
-            bool inside = false;
-            for (Widget* p = hit; p && !inside; p = p->parent)
-                inside = (p == o || p == o->parent);
-            if (!inside) o->on_outside_click();
-        }
+        close_outside_overlays(hit);
         // clicked panels come to the front
         Widget* root = hit;
         while (root && root->parent) root = root->parent;
@@ -223,6 +225,16 @@ bool HUD::mouse_button(float mx, float my, int button, int action) {
 
     end_event();
     return consumed;
+}
+
+void HUD::close_outside_overlays(Widget* hit) {
+    for (Widget* o : collect_overlays()) {
+        if (!o->on_outside_click) continue;
+        bool inside = false;
+        for (Widget* p = hit; p && !inside; p = p->parent)
+            inside = (p == o || p == o->parent);
+        if (!inside) o->on_outside_click();
+    }
 }
 
 void HUD::raise(Widget* w) {
@@ -327,6 +339,12 @@ bool HUD::key(int key, int action) {
     }
     end_event();
     return consumed;
+}
+
+void HUD::focus(Widget* w) {
+    if (focused && focused != w) focused->set_focused(false);
+    focused = w;
+    if (w) w->set_focused(true);
 }
 
 void HUD::clear_focus() {

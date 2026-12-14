@@ -560,6 +560,82 @@ int main() {
         tp->close();
     }
 
+    // ---- round 3: context menu (table of items), right-click, dialog -------------------------
+    {
+        std::vector<std::string> ran;
+        bool pasteReady = false;
+        auto* cm = new ContextMenu();
+        auto table = [&]() {
+            return std::vector<ContextMenu::Item>{
+                {"Rename", [&ran] { ran.push_back("Rename"); }, {}},
+                {"Delete", [&ran] { ran.push_back("Delete"); }, {}},
+                {"Paste",  [&ran] { ran.push_back("Paste"); }, [&pasteReady] { return pasteReady; }},
+            };
+        };
+        // a widget that opens the menu on right-click
+        Box* item = new Box(1200.0f, 300.0f, 100.0f, 100.0f);
+        item->on_context_menu = [&](float mx, float my) { cm->open_at(mx, my, table()); };
+        check(hud.mouse_button(1250.0f, 350.0f, GLFW_MOUSE_BUTTON_RIGHT, GLFW_PRESS), "a right-click on a widget with a context menu is consumed");
+        hud.mouse_button(1250.0f, 350.0f, GLFW_MOUSE_BUTTON_RIGHT, GLFW_RELEASE);
+        check(cm->is_open() && cm->popup->overlay && cm->popup->item_count() == 3, "right-click opens the context menu as an overlay with one row per table entry");
+        check(cm->popup->abs_x() == 1250.0f && cm->popup->abs_y() == 350.0f, "the menu opens at the cursor");
+        check(cm->popup->items[0]->label == "Rename" && cm->popup->items[1]->label == "Delete", "rows follow the table order");
+        check(!cm->item_enabled(2) && !cm->popup->items[2]->enabled, "a table entry whose enabled() is false is greyed out");
+        click(cx(cm->popup->items[2]), cy(cm->popup->items[2]));
+        check(ran.empty() && cm->is_open(), "clicking a disabled entry does nothing");
+        click(cx(cm->popup->items[1]), cy(cm->popup->items[1]));
+        check(ran.size() == 1 && ran[0] == "Delete" && !cm->is_open(), "picking an entry closes the menu and runs it");
+        cm->open_at(1250.0f, 350.0f, table());
+        check(hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS) && !cm->is_open(), "Escape closes the context menu");
+        cm->open_at(1250.0f, 350.0f, table());
+        click(100.0f, 900.0f);
+        check(!cm->is_open(), "an outside click closes the context menu");
+        check(!hud.mouse_button(5.0f, 940.0f, GLFW_MOUSE_BUTTON_RIGHT, GLFW_PRESS), "a right-click on nothing is left to the app (camera look)");
+        hud.mouse_button(5.0f, 940.0f, GLFW_MOUSE_BUTTON_RIGHT, GLFW_RELEASE);
+        item->hide();
+
+        auto* dlg = new Dialog();
+        std::string submitted;
+        int cancels = 0;
+        dlg->onCancel = [&cancels] { ++cancels; };
+        dlg->ask_text("Save Scene As", "Scene name:", "default", [&submitted](const std::string& t) {
+            if (t == "taken") return std::string("taken already exists");
+            submitted = t;
+            return std::string();
+        });
+        check(dlg->is_open() && dlg->overlay && dlg->get_text() == "default", "ask_text opens prefilled, as an overlay");
+        check(dlg->input->is_focused() && dlg->input->allSelected, "the text field has focus with the suggestion selected");
+        for (char c : std::string("taken")) hud.character(static_cast<unsigned>(c));
+        check(dlg->get_text() == "taken", "typing replaces the selected suggestion");
+        hud.key(GLFW_KEY_ENTER, GLFW_PRESS);
+        check(dlg->is_open() && dlg->get_error() == "taken already exists" && dlg->input->is_focused(),
+              "a rejected name keeps the dialog open with the error and focus");
+        hud.key(GLFW_KEY_BACKSPACE, GLFW_PRESS);
+        hud.character('x');
+        hud.key(GLFW_KEY_ENTER, GLFW_PRESS);
+        check(!dlg->is_open() && submitted == "takex", "Enter submits an accepted name and closes the dialog");
+        check(cancels == 0, "submitting is not a cancel");
+
+        dlg->onCancel = [&cancels] { ++cancels; };
+        dlg->ask_text("Rename", "New name:", "abc", [](const std::string&) { return std::string(); });
+        check(hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS) && !dlg->is_open() && cancels == 1, "Escape cancels the dialog");
+        dlg->ask_text("Rename", "New name:", "abc", [](const std::string&) { return std::string(); });
+        click(cx(dlg->cancelButton), cy(dlg->cancelButton));
+        check(!dlg->is_open(), "Cancel closes the dialog");
+        check(!hud.key(GLFW_KEY_ESCAPE, GLFW_PRESS), "with the dialog closed Escape falls through again");
+
+        bool confirmed = false;
+        dlg->ask_confirm("Delete", "Delete brick.dfmat?", "Delete", [&confirmed] { confirmed = true; });
+        check(dlg->is_open() && !dlg->input && dlg->okButton->label == "Delete", "ask_confirm shows the confirm button and no text field");
+        check(hud.find_topmost_widget(cx(dlg->okButton), cy(dlg->okButton)) == dlg->okButton, "the dialog's buttons are hit above other widgets");
+        click(cx(dlg->okButton), cy(dlg->okButton));
+        check(confirmed && !dlg->is_open(), "confirming runs the action and closes");
+        dlg->show_message("Rename", "Name already in use");
+        check(dlg->is_open() && !dlg->cancelButton, "show_message has just OK");
+        click(cx(dlg->okButton), cy(dlg->okButton));
+        check(!dlg->is_open(), "OK closes the message");
+    }
+
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }

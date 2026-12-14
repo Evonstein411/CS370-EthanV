@@ -29,6 +29,8 @@ struct TextField : Widget {
     bool isNum = false;
     bool fixedSize = false;   // keep w/h as given (tool strips) instead of sizing to the text
     bool centerText = false;  // label and text centered vertically, thin field inset
+    bool keepFocusOnEnter = false;   // Enter commits but keeps typing focus (dialogs decide)
+    bool allSelected = false;        // whole text selected: typing replaces it, Backspace clears it
 
     T* value = nullptr;
     std::function<void(const T&)> onCommit;
@@ -159,6 +161,11 @@ void TextField<T>::draw_self(const RenderContext& ctx) {
     ctx.draw_solid_quad(editable ? fieldColor : disabledColor, boxModel);
 
     vmath::vec4 tc = editable ? textColor : DISABLED_TEXT_COLOR;
+    if (allSelected && focused && !text.empty()) {
+        const float selW = ctx.text_width(text, textSize) + 4.0f;
+        ctx.draw_solid_quad(vmath::vec4(0.25f, 0.45f, 0.75f, 0.85f),
+                            vmath::translate(boxX + (centerText ? 2.0f : 4.0f), boxY + 2.0f, 0.0f) * vmath::scale(selW, boxH - 4.0f, 1.0f));
+    }
     ctx.draw_string(text, boxX + (centerText ? 4.0f : 6.0f), centerText ? textY : boxY + 2.0f, textSize, tc);
 
     if (focused) {
@@ -187,8 +194,9 @@ void TextField<T>::on_click(float mx, float my) {
 template<typename T>
 void TextField<T>::on_char(unsigned int charCode) {
     if (!editable || !focused) return;
-    if (static_cast<int>(text.size()) >= maxLen) return;
     if (charCode < 32 || charCode > 126) return;
+    if (allSelected) { text.clear(); allSelected = false; }
+    if (static_cast<int>(text.size()) >= maxLen) return;
 
     char c = static_cast<char>(charCode);
     if (isNum) {
@@ -203,11 +211,16 @@ template<typename T>
 void TextField<T>::on_key(int key, int action) {
     if (!focused || !editable) return;
     if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
-    if (key == GLFW_KEY_BACKSPACE && !text.empty())
-        text.pop_back();
-    else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
+    if (key == GLFW_KEY_BACKSPACE && !text.empty()) {
+        if (allSelected) text.clear();
+        else text.pop_back();
+        allSelected = false;
+    } else if (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER) {
+        allSelected = false;
         commit();
-        HUD::instance().clear_focus();
+        if (!keepFocusOnEnter) HUD::instance().clear_focus();
+    } else if (key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT || key == GLFW_KEY_HOME || key == GLFW_KEY_END) {
+        allSelected = false;
     }
 }
 
