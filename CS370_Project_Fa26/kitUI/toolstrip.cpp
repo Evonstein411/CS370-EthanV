@@ -29,7 +29,22 @@ void ToolStrip::add_separator() {
     else add(s, nextSlot++, 0);
 }
 
+TextField<float>* ToolStrip::add_number_field(const std::string& label, std::function<float()> getter,
+                                              std::function<void(float)> setter, int precision) {
+    auto* tf = new TextField<float>(toolW, toolH, label, 6, true);
+    tf->textSize = toolTextSize;
+    tf->onCommit = [setter](float v) { if (setter) setter(v); };
+    if (vertical) add(tf, 0, nextSlot++);
+    else add(tf, nextSlot++, 0);
+    fields.push_back({tf, std::move(getter), precision});
+    refresh();
+    return tf;
+}
+
 void ToolStrip::refresh() {
+    for (NumberField& nf : fields)
+        if (nf.getter && !nf.field->is_focused())
+            nf.field->set_text(format_float(nf.getter(), nf.precision));
     for (Tool& t : tools) {
         if (t.labelFn) {
             const std::string text = t.labelFn();

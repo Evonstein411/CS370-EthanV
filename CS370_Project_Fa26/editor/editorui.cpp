@@ -43,6 +43,10 @@ void EditorUI::init() {
                             [this, mode] { return model.get_gizmo_mode() == mode; });
     }
     toolStrip->add_separator();
+    // camera speed (wheel while right-mouse flying also changes it); typed values are clamped
+    toolStrip->add_number_field("Spd", [this] { return model.get_camera_speed(); },
+                                [this](float v) { model.set_camera_speed(v); });
+    toolStrip->add_separator();
     toolStrip->add_tool("World", [this] { controller.toggle_gizmo_space(); },
                         [this] { return model.get_gizmo_space() == GizmoSpace::Local; },
                         [this] { return std::string(model.get_gizmo_space() == GizmoSpace::Local ? "Local" : "World"); });

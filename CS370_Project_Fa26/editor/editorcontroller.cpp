@@ -205,7 +205,12 @@ void EditorController::handle_scroll(double xOffset, double yOffset) {
     // wheel over a scrollable widget (e.g. a long dropdown popup) scrolls it, not the camera
     if (HUD::instance().scroll(static_cast<float>(yOffset))) return;
     Camera& cam = model.get_active_camera();
-    if (cam.get_mode() != CameraMode::ORTHO) return;
+    // Wheel = camera speed while right-mouse flying, and in perspective (which has no zoom);
+    // in ortho without the right button it keeps zooming.
+    if (rightMouseDown || cam.get_mode() != CameraMode::ORTHO) {
+        model.adjust_camera_speed(static_cast<float>(yOffset));
+        return;
+    }
 
     float r = cam.get_radius();
     r -= static_cast<float>(yOffset) * 0.4f;   // tune sensitivity
@@ -418,7 +423,7 @@ void EditorController::update_ortho_eye() {
 void EditorController::handle_ortho_keys(int key, int action) {
     if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
     Camera& cam = model.get_active_camera();
-    const float step = 2.0f;
+    const float step = model.scaled_step(2.0f);
 
     if (key == GLFW_KEY_W || key == GLFW_KEY_UP)   cam.add_elevation(-step);
     if (key == GLFW_KEY_S || key == GLFW_KEY_DOWN) cam.add_elevation(step);
@@ -434,8 +439,8 @@ void EditorController::handle_ortho_keys(int key, int action) {
 void EditorController::handle_perspective_keys(int key, int action) {
     if (action != GLFW_PRESS && action != GLFW_REPEAT) return;
     Camera& cam = model.get_active_camera();
-    const float step = 0.25f;
-    const float turn = 2.0f;
+    const float step = model.scaled_step(0.25f);   // movement scales with the camera speed
+    const float turn = 2.0f;                       // turning does not
 
     if (key == GLFW_KEY_LEFT)  cam.add_azimuth(-turn);
     if (key == GLFW_KEY_RIGHT) cam.add_azimuth(turn);

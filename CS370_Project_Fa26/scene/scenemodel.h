@@ -8,6 +8,7 @@
 #include "scene.h"
 #include "../nodes/scenenode.h"
 #include "../rendering/camera.h"
+#include "../rendering/cameraspeed.h"
 #include "rendering/gizmo.h"
 #include "../content/assetdatabase.h"
 
@@ -59,6 +60,12 @@ public:
     CameraMode get_active_camera_mode() const;
     void toggle_camera_mode();
 
+    // Camera speed (see rendering/cameraspeed.h): scales all keyboard camera movement
+    float get_camera_speed() const { return cameraSpeed.value; }
+    void set_camera_speed(float speed) { cameraSpeed.set(speed); }
+    void adjust_camera_speed(float notches) { cameraSpeed.adjust(notches); }   // wheel notches
+    float scaled_step(float baseStep) const { return cameraSpeed.scaled(baseStep); }
+
 private:
     std::vector<Scene*> scenes;
     Scene* activeScene = nullptr;
@@ -71,6 +78,7 @@ private:
     Camera orthoCamera{CameraMode::ORTHO};
     Camera perspectiveCamera{CameraMode::PERSPECTIVE};
     Camera* activeCamera = &orthoCamera;
+    CameraSpeed cameraSpeed;
 };
 
 

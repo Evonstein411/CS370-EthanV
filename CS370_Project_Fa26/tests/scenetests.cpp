@@ -20,6 +20,7 @@
 #include "../editor/gizmomath.h"
 #include "../content/materiallibrary.h"
 #include "../content/assetpaths.h"
+#include "../rendering/cameraspeed.h"
 
 namespace {
     int failures = 0;
@@ -479,6 +480,26 @@ int main() {
         check(gizmo_allows_mode(*camNode, GizmoMode::Scale), "mirror quads can still be scaled");
         camNode->enabled = false;
         check(!gizmo_visible_for(camNode) && !gizmo_visible_for(nullptr), "no gizmo for disabled or missing nodes");
+    }
+
+    // ---- camera speed -----------------------------------------------------------------------
+    {
+        CameraSpeed speedModel;
+        check(near(speedModel.value, 1.0f) && near(speedModel.scaled(0.25f), 0.25f),
+              "default camera speed 1 keeps today's step sizes");
+        speedModel.set(4.0f);
+        check(near(speedModel.scaled(0.25f), 1.0f) && near(speedModel.scaled(2.0f), 8.0f), "speed scales keyboard steps");
+        speedModel.set(1000.0f);
+        check(near(speedModel.value, CameraSpeed::MAX), "speed clamps to the maximum (50)");
+        speedModel.set(-3.0f);
+        check(near(speedModel.value, CameraSpeed::MIN), "speed clamps to the minimum (0.1)");
+        speedModel.set(1.0f);
+        speedModel.adjust(2.0f);
+        check(near(speedModel.value, 1.15f * 1.15f), "two wheel notches multiply by 1.15 twice");
+        speedModel.adjust(-2.0f);
+        check(near(speedModel.value, 1.0f), "notches are reversible");
+        speedModel.adjust(-1000.0f);
+        check(near(speedModel.value, CameraSpeed::MIN), "wheel never goes below the minimum");
     }
 
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");

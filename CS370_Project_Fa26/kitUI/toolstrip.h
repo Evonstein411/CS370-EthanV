@@ -1,7 +1,9 @@
 #ifndef CS370_FA26_TOOLSTRIP_H
 #define CS370_FA26_TOOLSTRIP_H
 
+#include "hud.h"
 #include "panel.h"
+#include "textfield.h"
 #include "button.h"
 #include <functional>
 #include <string>
@@ -25,12 +27,22 @@ struct ToolStrip : Panel {
     vmath::vec4 idleColor = vmath::vec4(0.16f, 0.16f, 0.18f, 0.70f);
     vmath::vec4 activeColor = HUD_ACCENT;
     std::vector<Tool> tools;
+    struct NumberField {
+        TextField<float>* field = nullptr;
+        std::function<float()> getter;
+        int precision = 2;
+    };
+    std::vector<NumberField> fields;
 
     explicit ToolStrip(bool vertical = true);
 
     Button* add_tool(const std::string& label, std::function<void()> action,
                      std::function<bool()> isActive = {}, std::function<std::string()> labelFn = {});
     void add_separator();
+    // A small numeric field (label + value). It shows getter() unless being edited; a committed
+    // value goes to setter, which may clamp (the field then shows the clamped value).
+    TextField<float>* add_number_field(const std::string& label, std::function<float()> getter,
+                                       std::function<void(float)> setter, int precision = 2);
     void refresh();
     bool is_active(size_t index) const;   // the drawn state of a tool after refresh()
 

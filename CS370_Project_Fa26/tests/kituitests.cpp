@@ -282,6 +282,30 @@ int main() {
     dp->close();
 
 
+    // ---- tool strip number field (camera speed) --------------------------------------------
+    {
+        float speed = 1.0f;
+        auto* strip2 = new ToolStrip();
+        strip2->x = 700.0f; strip2->y = 500.0f;
+        TextField<float>* field = strip2->add_number_field("Spd", [&speed] { return speed; },
+                                                           [&speed](float v) { speed = std::min(std::max(v, 0.1f), 50.0f); });
+        check(field->get_text() == "1", "number field starts at the getter value");
+        speed = 2.5f;                       // the wheel changed it elsewhere
+        strip2->refresh();
+        check(field->get_text() == "2.5", "number field follows outside changes");
+        click(cx(field), cy(field));
+        check(field->is_focused(), "clicking the field focuses it (the HUD then keeps hotkeys away)");
+        field->set_text("99");
+        speed = 7.0f;
+        strip2->refresh();
+        check(field->get_text() == "99", "an edited field is not overwritten while focused");
+        field->on_key(GLFW_KEY_ENTER, GLFW_PRESS);
+        check(speed == 50.0f, "typed input is clamped by the setter");
+        strip2->refresh();
+        check(field->get_text() == "50", "field shows the clamped value after commit");
+        strip2->hide();
+    }
+
     // ---- color picker ----------------------------------------------------------------------
     {
         bool roundTrip = true;
