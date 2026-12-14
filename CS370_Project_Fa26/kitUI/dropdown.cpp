@@ -120,7 +120,6 @@ void Dropdown::draw_self(const RenderContext& ctx) {
 void Dropdown::open_popup(const RenderContext& ctx) {
     if (!popup) {
         popup = new Panel(0.0f, 0.0f);
-        popup->set_priority(1);
         add_child(popup);
         build_options(ctx);
     }
@@ -131,12 +130,17 @@ void Dropdown::open_popup(const RenderContext& ctx) {
     popup->w = boxW;
     popup->layout();
     popup->show();
+    popup->overlay = true;        // drawn above the whole HUD, so later rows can't cover it
+    popup->set_priority(100);
     open = true;
 }
 
 void Dropdown::close_popup() {
     open = false;
-    if (popup) popup->hide();
+    if (popup) {
+        popup->hide();
+        popup->overlay = false;
+    }
 
 }
 

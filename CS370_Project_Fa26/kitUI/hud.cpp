@@ -75,8 +75,13 @@ void HUD::draw() {
     std::stable_sort(topLevel.begin(), topLevel.end(),
         [](Widget* a, Widget* b) { return a->priority < b->priority; });
 
-    //draw
+    //draw (top-level overlays wait for the overlay pass)
     for (Widget* w : topLevel)
+        if (!w->overlay)
+            w->draw(ctx);
+
+    // overlay pass: popups etc. on top of the entire HUD, lowest priority first
+    for (Widget* w : collect_overlays())
         w->draw(ctx);
 
     if (dragging && dragSource)
@@ -99,11 +104,22 @@ void HUD::end_hud_pass() const {
 }
 
 
+std::vector<Widget*> HUD::collect_overlays() const {
+    std::vector<Widget*> overlays;
+    for (Widget* w : widgets)
+        if (w && w->overlay && !w->pendingDelete && !w->is_effectively_hidden())
+            overlays.push_back(w);
+    std::stable_sort(overlays.begin(), overlays.end(),
+        [](Widget* a, Widget* b) { return a->priority < b->priority; });
+    return overlays;
+}
+
 Widget* HUD::find_topmost(Widget* w, float mx, float my) {
     if (!w || w->is_effectively_hidden() || w->pendingDelete)
         return nullptr;
 
     for (auto it = w->children.rbegin(); it != w->children.rend(); ++it) {
+        if (*it && (*it)->overlay) continue;   // overlays are hit-tested first, see find_topmost_widget
         if (Widget* hit = find_topmost(*it, mx, my))
             return hit;
     }
@@ -111,11 +127,17 @@ Widget* HUD::find_topmost(Widget* w, float mx, float my) {
 }
 
 Widget* HUD::find_topmost_widget(float mx, float my) {
+    // overlays sit on top of everything, so test them first, last drawn first
+    const std::vector<Widget*> overlays = collect_overlays();
+    for (auto it = overlays.rbegin(); it != overlays.rend(); ++it)
+        if (Widget* hit = find_topmost(*it, mx, my))
+            return hit;
+
     Widget* best = nullptr;
     int bestPriority = -1;
 
     for (Widget* w : widgets) {
-        if (!w || w->parent) continue;
+        if (!w || w->parent || w->overlay) continue;
         if (Widget* hit = find_topmost(w, mx, my)) {
             if (!best || hit->priority >= bestPriority) {
                 best = hit;

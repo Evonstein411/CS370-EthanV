@@ -100,7 +100,7 @@ void ScrollPanel::draw_self(const RenderContext& ctx) {
 
 void ScrollPanel::draw_children(const RenderContext& ctx) {
     for (Widget* c : children)
-        if (c && c != thumb)
+        if (c && c != thumb && !c->overlay)
             c->draw(ctx);
 }
 

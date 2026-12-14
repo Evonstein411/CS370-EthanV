@@ -24,6 +24,7 @@ struct Widget {
     bool stretched = false;
     bool pendingDelete = false;
     int priority = 0;
+    bool overlay = false;   // drawn on top of the whole HUD in the overlay pass, still a child for layout/hits
 
     std::function<void(float, float)> on_drag_callback;
     std::function<void()> on_release_callback;

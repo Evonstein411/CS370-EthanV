@@ -45,7 +45,7 @@ bool Widget::hit(float mx, float my) const {
 
 void Widget::draw_children(const RenderContext& ctx) {
     for (Widget* c : children) {
-        if (!c) continue;
+        if (!c || c->overlay) continue;   // overlays are drawn by HUD after everything else
         c->draw(ctx);
     }
 }

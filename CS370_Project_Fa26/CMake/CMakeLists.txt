@@ -354,4 +354,30 @@ if(DESERTFOX_BUILD_TESTS)
     target_compile_features(DesertFoxAssetTests PRIVATE cxx_std_17)
     target_compile_definitions(DesertFoxAssetTests PRIVATE SHADER_TEST_BIN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../bin")
     target_include_directories(DesertFoxAssetTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+    # kitUI tests: widget tree and hit-testing only, no window or GL context
+    add_executable(DesertFoxKitUITests
+            ${CMAKE_CURRENT_SOURCE_DIR}/../tests/kituitests.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/hud.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/widget.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/panel.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/button.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/label.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/dropdown.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/scrollpanel.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/section.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/canvas.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/gridlayout.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/tile.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/spacer.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/filebrowser.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/textfield.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../kitUI/rendercontext.cpp
+            ${CMAKE_CURRENT_SOURCE_DIR}/../rendering/stbimpl.cpp
+            ${CMAKE_SOURCE_DIR}/common/textureutils.cpp
+            ${CMAKE_SOURCE_DIR}/common/shaderutils.cpp
+            ${CMAKE_SOURCE_DIR}/common/GLFWutils.cpp
+    )
+    configure_target(DesertFoxKitUITests)
+
 endif()

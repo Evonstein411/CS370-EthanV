@@ -16,6 +16,7 @@ public:
     void flush_destroyed();
 
     void draw();
+    Widget* find_topmost_widget(float mx, float my);   // widget a click at (mx, my) would reach
 
     bool mouse_button(float mx, float my, int button, int action);
     bool cursor(float mx, float my);
@@ -60,8 +61,8 @@ private:
     void end_drag();
     void draw_drag_ghost(const RenderContext& ctx) const;
 
+    std::vector<Widget*> collect_overlays() const;   // visible overlay widgets, stable-sorted by priority
     Widget* find_topmost(Widget* w, float mx, float my);
-    Widget* find_topmost_widget(float mx, float my);
 
     void begin_event();
     void end_event();
