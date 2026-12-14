@@ -93,6 +93,9 @@ public:
     void toggle_camera_mode();
 
 private:
+    void build_menus();
+
+private:
     SceneModel& model;
     EditorController& controller;
     int selectedMesh = -1;
@@ -114,17 +117,12 @@ private:
     Panel* saveDialog = nullptr;
 
     // top bar
-    Button* addObjectButton = nullptr;
-    Button* loadSceneButton = nullptr;
-    Button* saveSceneButton = nullptr;
+    MenuDropdown* addMenu = nullptr;      // Add: object, lights, camera, mirror
+    MenuDropdown* sceneMenu = nullptr;    // Scene: new, load, save, save as
+    MenuDropdown* editorMenu = nullptr;   // Editor: delete, clear selection, panels
     Button* cameraModeButton = nullptr;
-    Button* addLightButton = nullptr;
-    Button* saveAsButton = nullptr;
-    Button* addCameraButton = nullptr;
-    Button* addMirrorButton = nullptr;
     Button* gizmoModeButton = nullptr;    // MOVE / ROTATE / SCALE (W, E, R)
     Button* gizmoSpaceButton = nullptr;   // WORLD / LOCAL (X)
-    Button* deleteButton = nullptr;
 
 
     Section* sceneGraphSection = nullptr;

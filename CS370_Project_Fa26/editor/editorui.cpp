@@ -22,53 +22,21 @@ void EditorUI::init() {
         "None", "Solid Color", "Material", "Texture"
     };
 
-    // top bar
+    // top bar: a few menus filled from action tables, plus the view toggles
     topbar = new Panel(1640.0f, 64.0f);
-
-    // lights are scene nodes now: toggle them with each light's Enabled checkbox in Properties
-    addLightButton = new Button(140.0f, 40.0f, "Add Light");
-    addLightButton->on_press = [this] { controller.add_light(LightKind::Point); };
-    topbar->add(addLightButton, 0, 0);
-
-    addObjectButton = new Button(140.0f, 40.0f, "Add Object");
-    addObjectButton->on_press = [this] { add_object(); };
-    topbar->add(addObjectButton, 1, 0);
-
-    deleteButton = new Button(140.0f, 40.0f, "Delete");
-    deleteButton->on_press = [this] { delete_selected(); };
-    topbar->add(deleteButton, 2, 0);
-
-    loadSceneButton = new Button(140.0f, 40.0f, "Load Scene");
-    loadSceneButton->on_press = [this] { sceneBrowser->open_browser(); };
-    topbar->add(loadSceneButton, 3, 0);
-
-    saveSceneButton = new Button(140.0f, 40.0f, "Save Scene");
-    saveSceneButton->on_press = [this] { show_save_dialog(); };
-    topbar->add(saveSceneButton, 4, 0);
-
-    addCameraButton = new Button(150.0f, 40.0f, "Add Camera");
-    addCameraButton->on_press = [this] { controller.add_camera(); };
-    topbar->add(addCameraButton, 7, 0);
-
-    addMirrorButton = new Button(140.0f, 40.0f, "Add Mirror");
-    addMirrorButton->on_press = [this] { controller.add_mirror(); };
-    topbar->add(addMirrorButton, 8, 0);
+    build_menus();
 
     gizmoModeButton = new Button(110.0f, 40.0f, gizmo_mode_label(model.get_gizmo_mode()));
     gizmoModeButton->on_press = [this] { controller.cycle_gizmo_mode(); };
-    topbar->add(gizmoModeButton, 9, 0);
+    topbar->add(gizmoModeButton, 3, 0);
 
     gizmoSpaceButton = new Button(110.0f, 40.0f, gizmo_space_label(model.get_gizmo_space()));
     gizmoSpaceButton->on_press = [this] { controller.toggle_gizmo_space(); };
-    topbar->add(gizmoSpaceButton, 10, 0);
-
-    saveAsButton = new Button(120.0f, 40.0f, "Save As");
-    saveAsButton->on_press = [this] { controller.save_scene_as(); };
-    topbar->add(saveAsButton, 5, 0);
+    topbar->add(gizmoSpaceButton, 4, 0);
 
     cameraModeButton = new Button(160.0f, 40.0f, "ORTHO");
     cameraModeButton->on_press = [this] { toggle_camera_mode(); };
-    topbar->add(cameraModeButton, 6, 0);
+    topbar->add(cameraModeButton, 5, 0);
 
     // scene graph
     sceneGraphSection = new Section(HUD::instance().get_screen_width()-220.0f, 75.0f, 220.0f, 0.0f, "Scene Graph");
@@ -141,6 +109,42 @@ void EditorUI::init() {
     rebuild_properties(model.get_selected());
     rebuild_scene_graph();
     update();
+}
+
+// The top-bar menus. Each menu is a table of {label, action}; adding an entry is one line.
+void EditorUI::build_menus() {
+    const std::vector<MenuDropdown::Item> addActions = {
+        {"Object",            [this] { add_object(); }},
+        {"Point Light",       [this] { controller.add_light(LightKind::Point); }},
+        {"Spot Light",        [this] { controller.add_light(LightKind::Spot); }},
+        {"Directional Light", [this] { controller.add_light(LightKind::Directional); }},
+        {"Camera",            [this] { controller.add_camera(); }},
+        {"Mirror",            [this] { controller.add_mirror(); }},
+    };
+    const std::vector<MenuDropdown::Item> sceneActions = {
+        {"New Scene",     [this] { controller.create_scene(); collapsedNodes.clear(); rebuild_scene_graph(); }},
+        {"Load Scene...", [this] { sceneBrowser->open_browser(); }},
+        {"Save Scene",    [this] { show_save_dialog(); }},
+        {"Save As",       [this] { controller.save_scene_as(); }},
+    };
+    const std::vector<MenuDropdown::Item> editorActions = {
+        {"Delete",          [this] { delete_selected(); }},
+        {"Clear Selection", [this] { clear_selection(); }},
+    };
+
+    struct MenuSpec { const char* label; const std::vector<MenuDropdown::Item>* items; MenuDropdown** slot; };
+    const MenuSpec menus[] = {
+        {"Add",    &addActions,    &addMenu},
+        {"Scene",  &sceneActions,  &sceneMenu},
+        {"Editor", &editorActions, &editorMenu},
+    };
+    int col = 0;
+    for (const MenuSpec& m : menus) {
+        auto* menu = new MenuDropdown(120.0f, 40.0f, m.label);
+        menu->set_items(*m.items);
+        topbar->add(menu, col++, 0);
+        *m.slot = menu;
+    }
 }
 
 void EditorUI::update() {
