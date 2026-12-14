@@ -724,6 +724,19 @@ int main() {
         stdfs::remove_all(tmp);
     }
 
+    // ---- round 3: content-sized panels fit their title -----------------------------------------
+    {
+        auto* pp = new DockPanel(400.0f, 600.0f, 320.0f, 300.0f, "Properties");
+        pp->content->add(new Label(200.0f, 28.0f, "(no selection)"), 0, 0);
+        pp->layout();
+        check(pp->autoSize && pp->w >= pp->title_width() && pp->display_title() == "Properties",
+              "a content-sized panel grows to fit its full title");
+        pp->resize_to(120.0f, 300.0f);
+        check(pp->w >= pp->min_width() && pp->display_title() != "Properties" && pp->display_title().substr(pp->display_title().size() - 3) == "...",
+              "resized narrow by hand, the title is ellipsized instead");
+        pp->close();
+    }
+
     std::printf("%s (%d failure%s)\n", failures ? "FAILED" : "ALL PASSED", failures, failures == 1 ? "" : "s");
     return failures ? 1 : 0;
 }

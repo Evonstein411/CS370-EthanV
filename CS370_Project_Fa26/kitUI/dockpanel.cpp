@@ -84,6 +84,12 @@ float DockPanel::min_width() const {
     return std::max(minW, header);
 }
 
+float DockPanel::title_width() const {
+    float header = title_x() + measure_text(title, HUD_FONT) + close_w() + HUD_PAD_X;
+    if (headerExtras && !headerExtras->cells.empty()) header += headerExtras->w + 16.0f;
+    return header;
+}
+
 float DockPanel::header_height() const {
     float hh = HUD_FONT + HUD_PAD_Y * 2.0f;
     if (headerExtras && !headerExtras->cells.empty()) hh = std::max(hh, headerExtras->h + 4.0f);
@@ -121,7 +127,8 @@ void DockPanel::layout() {
 
     content->layout();   // natural size of the rows
     if (autoSize) {
-        w = std::max(min_width(), content->w + BORDER * 2.0f + (scrollY.needed() ? SCROLLBAR_W : 0.0f));
+        // content-sized: at least wide enough for the whole title and the header buttons
+        w = std::max(std::max(min_width(), title_width()), content->w + BORDER * 2.0f + (scrollY.needed() ? SCROLLBAR_W : 0.0f));
         panelH = headerH + content->h + BORDER + (scrollX.needed() ? SCROLLBAR_W : 0.0f);
     }
     if (maxW > 0.0f) w = std::min(w, maxW);

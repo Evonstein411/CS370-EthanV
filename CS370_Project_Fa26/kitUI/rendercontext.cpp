@@ -188,7 +188,7 @@ float measure_text(const std::string& text, float size) {
 }
 
 std::string ellipsize(const std::string& text, float size, float maxW) {
-    if (measure_text(text, size) <= maxW) return text;
+    if (measure_text(text, size) <= maxW + 0.01f) return text;   // float rounding
     std::string cut = text;
     while (!cut.empty() && measure_text(cut + "...", size) > maxW) cut.pop_back();
     if (cut.empty()) return measure_text("...", size) <= maxW ? std::string("...") : std::string();

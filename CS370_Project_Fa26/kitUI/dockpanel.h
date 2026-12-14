@@ -74,6 +74,8 @@ struct DockPanel : Widget {
     std::string display_title() const;
     // minW, raised so the arrow, a few letters of the title and the X always fit
     float min_width() const;
+    // width needed to show the whole title, the header widgets and the X
+    float title_width() const;
     void move_to(float nx, float ny);          // clamped on the next layout()
     void resize_to(float nw, float nh);        // turns autoSize off
     void scroll_to(float offset) { scrollY.scroll_to(offset); place_content(); }
